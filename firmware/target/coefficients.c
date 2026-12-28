@@ -57,6 +57,14 @@ AT(quantize) static int coefficient(double x,double a0)
 {
     return double_to_int(MUL(DIV(x,a0),268435456.0));
 }
+/* The stock mode is a byte. Explicit-Q shelves have separate internal
+   modes so old presets keep their original slope convention. */
+enum { LOW_Q=0x101, HIGH_Q=0x103 };
+AT(shelf_slope) static double shelf_slope(u32 mode,double gain,double q)
+{
+    double radicand=mode==LOW_Q || mode==HIGH_Q ? gain : ADD(gain,gain);
+    return DIV(square_root(radicand),q);
+}
 AT(design_filter) void design_filter(int *out,int gain_q8,int frequency,u32 q8,u32 mode,u32 rate)
 {
     double q=widen((float)q8/256.0f);
@@ -64,10 +72,10 @@ AT(design_filter) void design_filter(int *out,int gain_q8,int frequency,u32 q8,u
     double sine,cosine;
     angle_pair(widen((float)frequency*6.2831854820251465f/(float)rate),&sine,&cosine);
     double alpha=DIV(sine,ADD(q,q));
-    double slope=DIV(square_root(ADD(gain,gain)),q);
     Filter f;
-    if (mode==1 || mode==3) {
-        shelf(&f,mode==3,gain,cosine,MUL(sine,slope));
+    if (mode==1 || mode==3 || mode==LOW_Q || mode==HIGH_Q) {
+        double slope=shelf_slope(mode,gain,q);
+        shelf(&f,(u8)mode==3,gain,cosine,MUL(sine,slope));
     } else if (mode==2) {
         double scaled=MUL(gain,alpha),inverse=DIV(alpha,gain);
         f.b0=ADD(scaled,1);
@@ -128,9 +136,11 @@ AT(design_band) void design_band(u32 band,u32 base,u32 unused,u32 preset)
         int *output=(int *)(GP(0x15bb4)-200*n+20*band);
         if(profile) {
             const Peak *k=profile->peaks+band;
-            if(band<profile->count && n<8 && k->gain)
-                design_filter(output,k->gain,k->hz,k->q,2,rates[n]);
-            else flat(output);
+            if(band<profile->count && n<8 && k->gain) {
+                u32 type=k->q>>PROFILE_TYPE_SHIFT;
+                u32 mode=type==BAND_LOW_SHELF ? LOW_Q : type==BAND_HIGH_SHELF ? HIGH_Q : 2;
+                design_filter(output,k->gain,k->hz,k->q&PROFILE_Q_MASK,mode,rates[n]);
+            } else flat(output);
         } else design_filter(output,HALF(params+0x988),HALF(params+0x7f8),HALF(params+0x8c0),
                       BYTE(base+0xa50+index),rates[n]);
     }

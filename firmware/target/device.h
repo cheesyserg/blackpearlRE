@@ -25,6 +25,10 @@ u32 is_silence(u32 data, u32 bytes, u32 mode);
 void convert_payload(u32 data, u32 bits, u32 words);
 
 
+/* Packed user profiles use the upper three Q bits for the filter type.
+   Existing untagged Q8.8 values are peaking filters. */
+enum { PROFILE_Q_MASK=8191, PROFILE_TYPE_SHIFT=13, BAND_PEAK=0,
+       BAND_LOW_SHELF=1, BAND_HIGH_SHELF=2 };
 typedef struct { uint16_t hz,q; int16_t gain; } Peak;
 typedef struct {
     u8 name[56];

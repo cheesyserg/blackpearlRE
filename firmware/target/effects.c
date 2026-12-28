@@ -100,8 +100,10 @@ AT(profile_valid) static int valid_profile(const Profile *p)
     if(!p->length || p->length>56 || p->active>1 || p->pad>18 || p->count>10) return 0;
     for(u32 i=0;i<p->count;i++) {
         const Peak *k=p->peaks+i;
-        if(k->hz<20 || k->hz>20000 || k->q<26 || k->q>7680 ||
-           k->gain< -18*256 || k->gain>18*256) return 0;
+        u32 type=k->q>>PROFILE_TYPE_SHIFT, q=k->q&PROFILE_Q_MASK;
+        /* At +12 dB a shelf can approach |b1| = 7.96 in signed Q28. */
+        if(type>BAND_HIGH_SHELF || k->hz<20 || k->hz>20000 || q<26 || q>7680 ||
+           k->gain< -18*256 || k->gain>(type==BAND_PEAK?18:12)*256) return 0;
     }
     return 1;
 }

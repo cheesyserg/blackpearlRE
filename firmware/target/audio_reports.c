@@ -161,6 +161,11 @@ extern void request_reset(void) __attribute__((noreturn));
 
 /* Only the 0x4b report belongs to this service. Consume recognized reports
    once, including unsupported commands, without touching any other report. */
+AT(profile_caps) static void profile_capabilities(u32 report)
+{
+    if (REG(report+48)==0x3f4c4f56) REG(report+52)=VOL_TAG;
+    if (REG(report+20)==0x3f514550) REG(report+24)=0x01514550; /* PEQ? */
+}
 AT(process_audio_report) u32 process_audio_report(u32 packet,u32 context)
 {
     enum { COMPLETE=1, READY=2, SET=1, GET=0x80 };
@@ -174,8 +179,7 @@ AT(process_audio_report) u32 process_audio_report(u32 packet,u32 context)
             request_reset();
         }
         /* No raw device memory or flash transactions on this interface. */
-        if (command==12 && direction==GET && REG(report+48)==0x3f4c4f56)
-            REG(report+52)=VOL_TAG;
+        if (command==12 && direction==GET) profile_capabilities(report);
         if (command==34) volume_report(packet,report,direction);
         else if (command==33 && direction==GET) {
             extern void key_report(u32,u32);

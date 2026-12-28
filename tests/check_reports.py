@@ -34,6 +34,10 @@ def send(data):
     return list(m.mem_read(report+1,63))
 # Exercise actual VDC parsing, capability negotiation and transfer.
 version=send(cases[0][3])
+assert version[23:27]==[80,69,81,1]
+old_version=cases[0][3].copy()
+old_version[19:23]=bytes(4)
+assert send(old_version)[23:27]==[0]*4
 assert version[43:47]==[68,83,80,7] and version[51:55]==[86,79,76,1]
 from unicorn import UC_HOOK_CODE
 put(m,0x20090008,32)
@@ -92,6 +96,41 @@ for request,name in ((standard,b'test.vdc'),(extended,b'high.vdc'),(standard,b't
     send(request)
     assert not writes and send(query)[7]==1 and bytes(send(reads[0])[7:15])==name
 print("PASS separate flash presets, five-band limit, 384 kHz coefficient bank and read-only mode switching")
+# Exercise explicit-Q shelf upload and real RV32 coefficient generation
+# before the later control sweep stubs the coefficient bank builder.
+off,shelves,expected=js(r"""
+const {bands}=parsePeq("Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.707\nFilter 2: ON HSC Fc 7500 Hz Gain -3 dB Q 1.25\nFilter 3: ON PK Fc 3000 Hz Gain -3 dB Q 2\nFilter 4: ON HSC Fc 20 Hz Gain 12 dB Q 0.5");
+const data=packProfile("Shelves",bands,7);
+console.log(JSON.stringify([[...encode("ddc",0)],Array.from({length:5},(_,i)=>[...profilePacket(i,data)]),pcmRates.map(fs=>bands.map(b=>nativeRow(b,fs)))]))
+""")
+send(extended)
+send(off)
+writes.clear()
+for offset,word in [(58,3<<13|181),(58,1<<13|25),(58,2<<13|7681),(60,12*256+1)]:
+    bad=deepcopy(shelves)
+    pos=7+offset%32
+    bad[offset//32][pos:pos+2]=struct.pack('<H',word)
+    for block in bad:send(block)
+    assert not writes,(offset,word)
+for block in shelves:send(block)
+send(on)
+assert send(query)[7]==1 and writes==[0x3b000,0x3b000]
+send(standard)
+assert bytes(m.mem_read(0x4803a000,128))==primary
+send(extended)
+assert send(query)[7]==1
+def verify_shelves():
+    saved=b"".join(bytes(send(read)[7:39]) for read in reads)
+    draft=b"".join(bytes(block[7:39]) for block in shelves[:4])
+    assert saved[:117]==draft[:117] and saved[117]==1 and saved[118:120]==draft[118:120]
+verify_shelves()
+for i,rate_rows in enumerate(expected):
+    for j,row in enumerate(rate_rows):
+        actual=struct.unpack('<5i',m.mem_read(gp+0x15bb4-200*i+20*j,20))
+        assert max(abs(x-y) for x,y in zip(actual,row))<=1,(i,j,actual,row)
+send(standard)
+writes.clear()
+print("PASS shelf negotiation, validation, flash reload and Q28 coefficients at eight rates")
 # Further control sweeps only need flash and control state.
 put(m,0x20d8,0x8067)
 m.ctl_flush_tb()
@@ -159,7 +198,7 @@ send(saves[0])
 assert value(receipt)==6 and writes==[0x3c000],writes
 cold_start()
 assert send(dre_read)[3:6]==[1,1,0]
-assert bytes(send(reads[0])[7:15])==b'high.vdc'
+verify_shelves()
 assert m.mem_read(gp+0x15f64+82,2)==bytes([8,0])
 for i,(write,read) in enumerate(controls):
     if i not in (5,13):assert send(read)[7:9]==write[7:9],i

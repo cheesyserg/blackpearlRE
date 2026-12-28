@@ -52,8 +52,19 @@ HID DSP tag version 7. Command 31 selects an option at byte 5 with a
 16-bit value at byte 8 including the report ID. Byte 6 reports whether
 a profile is present. Command 32 transfers four 32-byte chunks at byte 8.
 Use index 0 through 3 in order and send index 4 to commit while disabled.
-Read back indices 0 through 3 to verify. The 128-byte record contains
-56 bytes for the UTF-8 filename, ten native little-endian Hz, Q8.8 Q,
+Read back indices 0 through 3 to verify.
+
+On v16 a version GET containing ASCII PEQ? at byte 20 returns PEQ and
+version byte 1 at byte 24 (offsets include report ID). The low 13 bits
+of the Q word hold Q times 256, from 26 to 7680. The upper three bits
+select peak (0), low shelf (1) or high shelf (2). Other tags are rejected.
+Peaks keep the previous format. Older builds ignore a saved profile
+containing shelves. Shelves use beta = sqrt(A) sin(w0) / Q and accept
+-18 to +12 dB so the signed Q28 coefficients fit. Each uses one normal
+biquad stage, with no change to playback processing or flash size.
+
+The 128-byte record contains
+56 bytes for the UTF-8 filename, ten native little-endian Hz, tagged Q,
 signed Q8.8 dB triples, then count, enabled, headroom and filename length
 at offsets 116 through 119. The device sets magic and a 32-bit FNV-1a
 check. Boot ignores invalid records. The two records use separate sectors at offsets 0x3a000 and 0x3b000
