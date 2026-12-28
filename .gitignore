@@ -1,5 +1,6 @@
 *.bin
 !docs/firmware/Black-Pearl-0.5-v15-volume.bin
+!docs/firmware/Black-Pearl-0.5-v16-shelves.bin
 *.elf
 *.o
 *.map

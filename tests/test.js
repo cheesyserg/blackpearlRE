@@ -225,5 +225,5 @@ async function updateBrowserTest(raw){
   document.title="PASS simulated USB20 update";
  }catch(error){document.title="FAIL "+error.message}
 }
-const encoded=fs.readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v15-volume.bin")).toString("base64");
+const encoded=fs.readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v16-shelves.bin")).toString("base64");
 fs.writeFileSync(path.join(__dirname,"updater-smoke.html"),src.replace("<script>","<script>"+simulatedStartup).replace("</script>","("+updateBrowserTest.toString()+")("+JSON.stringify(encoded)+");</script>"));

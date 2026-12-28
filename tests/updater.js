@@ -8,13 +8,13 @@ const path=require("node:path");
 const src=readFileSync(path.join(__dirname,"../docs/index.html"),"utf8");
 const core=src.slice(src.indexOf("const PearlFirmware="),src.indexOf("const updater="));
 const hid=new EventTarget();
-const bytes=new Uint8Array(readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v15-volume.bin")));
-const digest="0232c24b1eb252873ce7b8b45845746b314c7c24ad20e5add5e13cbe0e42db53";
-let asset={name:"Black-Pearl-0.5-v15-volume.bin",id:123,state:"uploaded",size:262144,digest:"sha256:"+digest};
+const bytes=new Uint8Array(readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v16-shelves.bin")));
+const digest="647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311";
+let asset={name:"Black-Pearl-0.5-v16-shelves.bin",id:123,state:"uploaded",size:262144,digest:"sha256:"+digest};
 let requests=[];
 const fakeFetch=async url=>{
  requests.push(url);
- if(url.endsWith("releases/latest"))return Response.json({tag_name:"v15",assets:[asset]});
+ if(url.endsWith("releases/latest"))return Response.json({tag_name:"v16",assets:[asset]});
  if(url.includes("github.io"))return new Response("",{status:404});
  return new Response(bytes);
 };
@@ -77,7 +77,7 @@ class Boot extends EventTarget{
 }
 async function main(){
  const image=await fw.validate(bytes,digest);
- assert.equal(image.version,15);
+ assert.equal(image.version,16);
  for(const i of [0,32,44,56,0x1560,0xd828,0x10000,0x37020,0x3f000]){
   const bad=bytes.slice();bad[i]^=1;
   await assert.rejects(fw.validate(bad));
@@ -104,14 +104,14 @@ async function main(){
  dev.flash[0x37000]^=1;
  dev.badCrc=true;await assert.rejects(fw.inspect(send,image),/CRC/);dev.badCrc=false;
  dev.disconnected=true;await assert.rejects(fw.inspect(send,image),/disconnected/);dev.disconnected=false;
- assert.equal((await fw.inspect(send,image)).version,15);
+ assert.equal((await fw.inspect(send,image)).version,16);
  // CPU-only updates leave some devices with a different final sector.
  // The alternate record never authorizes a write by itself.
  const tailPrefix=[7,77,101,108];
  dev.flash.set(tailPrefix,0x3f000);
  let inspected=0;
  assert.deepEqual(await fw.inspect(send,image,n=>inspected=n),
-  {version:15,sum:image.sum,matches:true,verified:true});
+  {version:16,sum:image.sum,matches:true,verified:true});
  assert.equal(inspected,fw.CPU);
  dev.flash[0x37000]^=1;
  await assert.rejects(fw.inspect(send,image),/EXT/);
@@ -123,7 +123,7 @@ async function main(){
  [dev.flash[128],dev.flash[129]]=[dev.flash[129],dev.flash[128]];
  assert.notEqual(dev.flash[128],dev.flash[129]);
  await assert.rejects(fw.inspect(send,image),/does not match/);
- for(const file of process.argv.slice(2)){
+ for(const file of [path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v15-volume.bin"),...process.argv.slice(2)]){
   const installed=await fw.validate(new Uint8Array(readFileSync(file)));
   dev.flash=installed.bytes.slice();
   dev.flash.set(tailPrefix,0x3f000);

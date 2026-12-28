@@ -664,7 +664,7 @@ function render(){
  $("level").textContent=transition||v===undefined?"—":independent&&v===-60?"Mute":String(+v.toFixed(2)).replace("-","−");
  $("unit").hidden=independent&&v===-60;
  $("floor").textContent=independent?"Mute":"−60 dB";
- $("volumeHelp").textContent=!hasVolume?"Connect a Black Pearl running v15 to use independent volume.":independent?
+ $("volumeHelp").textContent=!hasVolume?"Connect a Black Pearl running v15 or later to use independent volume.":independent?
   "The DAC buttons and this slider set both chips in 0.5 dB steps. USB volume commands are ignored. Player and system mixers can still change the audio.":
   "Linked mode adds the playback offset to the host volume and device gain.";
  $("volumeStatus").textContent=transition?"Pause audio and apply the mode first. Independent starts at −50 dB or quieter.":independent?
