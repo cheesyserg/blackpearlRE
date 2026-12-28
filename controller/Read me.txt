@@ -64,6 +64,9 @@ has not been verified. Use the demo if the device is unavailable.
 
 Equalizer
 
+Import PEQ opens a Squiglink or Equalizer APO text file for review.
+Peak filters work on v15. Low and high shelves need v16 to save.
+Set Q directly on each shelf. Maximum shelf boost is +12 dB.
 Use the faders or numeric inputs to edit a preset. Auto estimates headroom.
 Save PEQ and Import VDC share one preset slot per bank. Turn Use preset
 off and apply before replacing a preset. Turn it on and apply to listen.

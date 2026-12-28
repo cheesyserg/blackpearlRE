@@ -17,6 +17,12 @@ async function tests(){
   assert(draft[0].gain===1152&&!$("saveEq").disabled,"EQ edit");
   $("saveEq").click();await wait();
   assert(peaks[0].gain===1152&&!draftDirty&&loaded,"EQ readback");
+  assert(!$("status"),"duplicate status");
+  const eqFile=new File(["Preamp: -5.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5 dB Q 0.707"],"test.txt");
+  await $("peqFile").onchange({target:{files:[eqFile]}});
+  assert(draft[0].q===181&&draft[0].type==="LSQ"&&$("padEdit").value==="6"&&peaks[0].gain===1152,"stage PEQ");
+  $("saveEq").click();await wait();
+  assert(peaks[0].type==="LSQ"&&peaks[0].q===181&&!draftDirty,"demo shelf readback");
   $("independent").click();$("apply").click();await wait();
   assert(base.independent===1&&!$("dacLevel").disabled&&$("play").disabled,"independent");
   $("up").click();$("apply").click();await wait();
@@ -94,7 +100,13 @@ async function tests(){
   store[12].push(...Array(24).fill(0),68,83,80,7);
   $("refresh").click();await wait();
   assert($("extended").disabled&&$("ratePolicy").textContent.includes("6 bands")&&!$("bypass").disabled&&$("ddc").disabled,"DSP negotiation");
-  assert(!commits.length,"read settings wrote flash");
+  await $("peqFile").onchange({target:{files:[eqFile]}});
+  assert($("saveEq").disabled&&$("editorHint").textContent.includes("v16"),"v15 shelf guard");
+  const select=$("bands").querySelector("select");
+  select.value="PK";select.dispatchEvent(new Event("change"));
+  assert(!$("saveEq").disabled&&draft[0].q===181,"legacy peak enabled");
+  $("restoreEq").click();
+  assert(!commits.length&&!profiles.length,"read settings or import wrote flash");
   $("dre").children[1].click();$("apply").click();await wait();
   assert(commits.length===1&&base.dre===1&&$("message").textContent.includes("choice saved"),"v7 DRE save");
   const file=new File(["SR_44100:1,0,0,0,0\nSR_48000:1,0,0,0,0"],"test.vdc");

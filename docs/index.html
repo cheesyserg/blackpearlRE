@@ -34,10 +34,7 @@ header{min-height:65px}
 .brand{font-weight:650;font-size:19px;letter-spacing:-.65px}
 .model{font-weight:500;padding-left:16px;border-left:1px solid var(--line)}
 .actions{margin-left:auto;gap:8px}
-#version,.status,.tag,.tools label,.hint,small,.scale,#message,#curveName,.summary{font-size:13px;color:var(--muted)}
-.status{margin-right:10px;display:flex;align-items:center;gap:7px}
-.status:before{content:"";height:7px;width:7px;border-radius:50%;background:#9ca4af}
-.status.live:before{background:#098851}.status.preview:before{background:#d58c19}
+#version,.tag,.tools label,.hint,small,.scale,#message,#curveName,.summary{font-size:13px;color:var(--muted)}
 .tools{background:var(--paper);min-height:55px;padding-block:9px}
 h1,h2{font-weight:600;letter-spacing:-.3px;font-size:17px}
 #curveName{max-width:25vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
@@ -59,7 +56,8 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .console{display:flex;background:var(--paper);padding:20px clamp(12px,1.7vw,36px);border-bottom:1px solid var(--line);gap:18px}
 .channels{display:flex;flex:1;min-width:0;overflow-x:auto;gap:10px;padding:2px 3px 6px}
 #bands{display:grid;grid-template-columns:repeat(var(--count,10),minmax(64px,1fr));gap:clamp(7px,1.1vw,22px);flex:1}
-.strip{display:grid;grid-template-rows:22px 31px clamp(125px,19vh,310px) 31px 31px;gap:8px;text-align:center;font-size:13px;align-items:center}
+.strip{display:grid;grid-template-rows:30px 31px clamp(125px,19vh,310px) 31px 31px;gap:8px;text-align:center;font-size:13px;align-items:center}
+.strip select{min-width:0;width:100%;min-height:30px;padding:2px 4px;font-size:12px;font-weight:600;text-align:center}
 .strip>span:first-child,.master label{font-weight:600}
 .strip input[type=number],.strip output,.strip button{min-width:0;width:100%;padding:3px 0;min-height:30px;text-align:center}
 input[type=number]::-webkit-inner-spin-button{appearance:none}
@@ -114,7 +112,7 @@ nav{display:flex;margin:0}
 nav button{height:49px;gap:1px;font-size:11px}nav svg{width:19px}
 nav button[aria-pressed=true]{box-shadow:inset 0 -2px var(--blue)}
 .logo,.guide,#inspect{display:none}
-header{min-height:54px;gap:5px;padding:9px 12px}.status{margin:0;font-size:11px}.brand{font-size:16px}
+header{min-height:54px;gap:5px;padding:9px 12px}.brand{font-size:16px}
 .tools{gap:7px;flex-wrap:wrap}.tools h1{font-size:15px}
 .tools label{margin-left:auto}
 .group{order:4;width:100%}
@@ -131,7 +129,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 .settingsGrid>div,.rack>div,.extra>div{margin-bottom:18px}
 #curveName{max-width:28vw}
 }
-@media(max-width:440px){.status{font-size:0;gap:0}.actions{gap:5px}.regions span:nth-child(odd){display:none}.regions{grid-template-columns:repeat(3,1fr)}#curveName{display:none}}
+@media(max-width:440px){.actions{gap:5px}.regions span:nth-child(odd){display:none}.regions{grid-template-columns:repeat(3,1fr)}#curveName{display:none}}
 #firmware{max-width:1020px;padding-block:20px}
 #firmware:not([hidden])~footer{display:none}
 #firmware .settingsGrid{margin-bottom:12px}
@@ -164,7 +162,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 </aside>
 <main>
 <header><div class="brand">Pearl Control</div><span class="model">TRN Black Pearl</span><span id="version">USB DAC</span><div class="actions">
-<span class="status" id="status">Offline</span><button id="demo">Try demo</button><button class="primary" id="connect">Connect DAC</button></div></header>
+<button id="demo">Try demo</button><button class="primary" id="connect">Connect DAC</button></div></header>
 <section id="equalizer" class="page">
 <div class="tools">
 <h1>Parametric EQ</h1>
@@ -179,11 +177,12 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <div class="console">
 <div class="channels" tabindex="0" aria-label="EQ faders">
 <div class="strip master"><label for="padEdit">Headroom</label><span>dB</span><div class="fader"><input type="range" min="0" max="18" value="6" id="padEdit" aria-label="Profile headroom"></div><output id="padNumber">6</output><button id="auto">Auto</button></div>
-<div class="strip labels"><span>Peak</span><span>Hz</span><div class="ticks"><span>+18</span><span>0</span><span>−18</span></div><span>Gain</span><span>Q</span></div>
+<div class="strip labels"><span>Type</span><span>Hz</span><div class="ticks"><span>+18</span><span>0</span><span>−18</span></div><span>Gain</span><span>Q</span></div>
 <div id="bands"></div></div>
 <div class="eqActions">
 <button id="saveEq" class="primary">Save PEQ</button>
 <button id="restoreEq">Revert EQ</button><button id="reset">Reset EQ</button><button id="sort">Sort by Hz</button>
+<button id="loadPeq">Import PEQ</button><input type="file" accept=".txt,.peq,.cfg" id="peqFile" hidden>
 <button id="loadProfile">Import VDC</button><input type="file" accept=".vdc,.txt" id="profile" hidden>
 <button id="export">Export EQ</button>
 <label class="row" title="Enable the saved DDC or custom PEQ preset">Use preset<input id="ddc" type="checkbox" disabled></label>
@@ -384,9 +383,52 @@ function recoverPeak([b,c,d,e,f],fs,index){
  return {hz,q,gain};
 }
 const pcmRates=[44100,48000,88200,96000,176400,192000,352800,384000];
-function nativeRow({hz,q,gain},fs){
+const bandTypes=["PK","LSQ","HSQ"];
+const isShelf=b=>b.type==="LSQ"||b.type==="HSQ";
+function parsePeq(text){
+ const bands=[];
+ let preamp=null;
+ const aliases={PK:"PK",PEQ:"PK",LS:"LSQ",LSQ:"LSQ",LSC:"LSQ",HS:"HSQ",HSQ:"HSQ",HSC:"HSQ"};
+ for(const [index,raw] of text.split(/\r\n?|\n/).entries()){
+  const line=raw.split(/[#;]/)[0].trim().replace(/\u2212/g,"-").replace(/,/g,".");
+  if(!line||/^(?:Filter Settings file|Room EQ Wizard|Notes|Dated|Equaliser|Equalizer|Measurement|Target Settings|Target|House Curve)\b/i.test(line))continue;
+  const fail=reason=>{throw Error("Line "+(index+1)+" — "+reason)};
+  const pad=line.match(/^Preamp\s*:\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*dB$/i);
+  if(pad){
+   if(preamp!==null)fail("Use one preamp setting.");
+   preamp=Number(pad[1]);
+   if(preamp>0||preamp< -18)fail("Preamp must be between -18 and 0 dB.");
+   continue;
+  }
+  if(/^Filter\s*\d*\s*:\s*OFF\b/i.test(line))continue;
+  const match=line.match(/^Filter\s*\d*\s*:\s*ON\s+(\w+)\s+Fc\s*(\d+\.?\d*)\s*Hz\s+Gain\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*dB(?:\s+Q\s*(\d+\.?\d*|\.\d+))?$/i);
+  if(!match)fail("Expected a Squiglink or Equalizer APO filter.");
+  const tag=match[1].toUpperCase(),type=aliases[tag];
+  if(!type)fail("Unsupported filter "+tag+". Use PK, LSC or HSC.");
+  const hz=+match[2],gain=+match[3],q=match[4]===undefined&&["LS","HS"].includes(tag)?Math.SQRT1_2:Number(match[4]);
+  if(hz<20||hz>20000)fail("Frequency must be 20–20000 Hz.");
+  if(!(q>=.1&&q<=30))fail("Specify Q from 0.1 to 30.");
+  const max=type==="PK"?18:12;
+  if(gain< -18||gain>max)fail(type+" gain must be -18 to +"+max+" dB.");
+  bands.push({type,hz:Math.round(hz),gain:Math.round(gain*256),q:Math.round(q*256)});
+ }
+ if(!bands.length)throw Error("No enabled PEQ filters found.");
+ return {bands,preamp};
+}
+function exportPeq(bands,pad){
+ return ["Preamp: -"+pad+" dB",...bands.map(({type="PK",hz,gain,q},i)=>
+  "Filter "+(i+1)+": ON "+({LSQ:"LSC",HSQ:"HSC"}[type]||"PK")+" Fc "+hz+" Hz Gain "+gain/256+" dB Q "+q/256)].join("\r\n");
+}
+function nativeRow({hz,q,gain,type="PK"},fs){
  const w=Math.fround(Math.fround(hz*Math.fround(2*Math.PI))/fs);
- const a=Math.sin(w)*128/q,A=10**(gain/10240),norm=1+a/A,k=2*Math.cos(w)/norm;
+ const a=Math.sin(w)*128/q,A=10**(gain/10240),c=Math.cos(w);
+ if(type!=="PK"){
+  // Audio EQ Cookbook shelves with explicit Q. The DSP stores -a1 and -a2.
+  const s=type==="HSQ"?1:-1,P=A+1,M=A-1,beta=2*Math.sqrt(A)*a;
+  const num=P+s*M*c,den=P-s*M*c;
+  return [A*(num+beta),-2*A*(s*M+P*c),A*(num-beta),2*(P*c-s*M),beta-den].map(x=>Math.trunc(x/(den+beta)*2**28));
+ }
+ const norm=1+a/A,k=2*c/norm;
  return [(1+a*A)/norm,-k,(1-a*A)/norm,k,(a/A-1)/norm].map(v=>Math.trunc(v*2**28));
 }
 function estimatePad(peaks){
@@ -407,8 +449,11 @@ function packProfile(name,peaks,pad){
  const a=new Uint8Array(128),v=new DataView(a.buffer),bytes=new TextEncoder().encode(name);
  if(!bytes.length||bytes.length>56)throw Error("Shorten the filename to 56 UTF-8 bytes or fewer.");
  a.set(bytes);
- peaks.forEach(({hz,q,gain},i)=>{
-  v.setUint16(56+i*6,hz,true);v.setUint16(58+i*6,q,true);v.setInt16(60+i*6,gain,true);
+ if(peaks.length>10)throw Error("Too many PEQ bands.");
+ peaks.forEach(({hz,q,gain,type="PK"},i)=>{
+  const tag=bandTypes.indexOf(type);
+  if(tag<0||q<26||q>7680||(tag&&gain>12*256))throw Error("Invalid PEQ band "+(i+1)+".");
+  v.setUint16(56+i*6,hz,true);v.setUint16(58+i*6,q|(tag<<13),true);v.setInt16(60+i*6,gain,true);
  });
  a.set([peaks.length,0,pad,bytes.length],116);
  return a;
@@ -416,7 +461,13 @@ function packProfile(name,peaks,pad){
 function unpackProfile(a){
  const d=new DataView(a.buffer);
  if(a[116]>10||a[119]>56||!a[119])throw Error("Invalid profile readback.");
- const peaks=Array.from({length:a[116]},(_,i)=>({hz:d.getUint16(56+i*6,true),q:d.getUint16(58+i*6,true),gain:d.getInt16(60+i*6,true)}));
+ const peaks=Array.from({length:a[116]},(_,i)=>{
+  const word=d.getUint16(58+i*6,true),type=bandTypes[word>>13],q=word&8191;
+  if(!type||q<26||q>7680)throw Error("Invalid PEQ filter readback.");
+  const band={hz:d.getUint16(56+i*6,true),q,gain:d.getInt16(60+i*6,true)};
+  if(type!=="PK")band.type=type;
+  return band;
+ });
  return {name:new TextDecoder().decode(a.slice(0,a[119])),peaks};
 }
 function profilePacket(i,data){
@@ -427,7 +478,7 @@ function profilePacket(i,data){
  return a;
 }
 function describe(peaks){
- return peaks.map(({hz,q,gain})=>hz+" Hz   Q "+(q/256).toFixed(3)+"   "+(gain/256).toFixed(2)+" dB").join("\n")||"Flat response";
+ return peaks.map(({hz,q,gain,type="PK"})=>type+"   "+hz+" Hz   Q "+(q/256).toFixed(3)+"   "+(gain/256).toFixed(2)+" dB").join("\n")||"Flat response";
 }
 // Index 19 commits one verified snapshot. The low two bits specify
 // the mode to restore even when changing mode disconnects USB.
@@ -452,6 +503,7 @@ function encode(k,v){
  data[1]=k==="version"?12:fields[k][0];
  const trim=k==="left"||k==="right",offset=k==="play"||k==="capture";
  data[2]=trim?4:offset?2:1;
+ if(k==="version")view.setUint32(19,0x3f514550,true);
  if(k==="version")view.setUint32(47,0x3f4c4f56,true);
  if(volumeKey(k)){
   data[2]=2;data[4]=Number(k==="dacLevel");view.setUint32(47,volumeTag,true);
@@ -482,7 +534,7 @@ function decode(k,d){
 let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},simulation={};
 let demoSlots=[];
 let suggested=null,hasFx=false,loaded=0,rate=0,profileName="",peaks=[];
-let hasVolume=false,hasDre=false,dreStatus=0,dreMask=0;
+let hasShelves=false,hasVolume=false,hasDre=false,dreStatus=0,dreMask=0;
 const dreNames=["Stock","Off","On"];
 function dreLabel(){
  if(demo)return "Demo only · both DACs simulated.";
@@ -505,6 +557,7 @@ function onInput(e){
  const d=e.data,r=pending;
  if(!r||e.target!==device||e.reportId!==ID||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==r.request[1])return;
  if(r.request[1]===22&&d.getUint8(3)!==r.request[3])return;
+ if(r.key==="version")hasShelves=d.getUint32(23,true)===0x01514550;
  if(r.key==="version")hasVolume=d.getUint32(51,true)===volumeTag;
  if(volumeKey(r.key)&&(d.getUint32(51,true)!==volumeTag||d.getUint8(4)!==r.request[4]))return;
  if(r.key==="version")hasFx=d.getUint32(43,true)===fxTag;
@@ -559,8 +612,6 @@ function render(){
  $("connect").textContent=device?"Disconnect":"Connect DAC";$("connect").disabled=busy||demo;
  $("demo").textContent=demo?"Exit demo":"Try demo";$("demo").hidden=!!device;$("demo").disabled=busy;
  $("refresh").disabled=!active||busy;
- $("status").textContent=busy?"Working…":demo?"Demo":device?"Connected":"Offline";
- $("status").className="status "+(demo?"preview":device?"live":"");
  $("version").textContent=base.version?"FW "+base.version:"USB DAC";
  $("apply").disabled=$("discard").disabled=!ready||!dirty;
  $("apply").textContent=demo?"Apply in demo":"Apply changes";
@@ -651,7 +702,7 @@ function closeSession(){
  session++;
  const old=device;
  if(pending)pending.finish(Error("Disconnected"));
- suggested=null;hasVolume=false;hasFx=false;loaded=rate=0;peaks=[];profileName="";hasDre=false;dreStatus=dreMask=0;device=null;busy=demo=false;base={};edit={};
+ suggested=null;hasShelves=hasVolume=false;hasFx=false;loaded=rate=0;peaks=[];profileName="";hasDre=false;dreStatus=dreMask=0;device=null;busy=demo=false;base={};edit={};
  if(old){old.removeEventListener("inputreport",onInput);old.close().catch(()=>{})}
  if(!draftDirty)resetEditor();
  render();note("Disconnected. No further changes will be sent.");
@@ -719,7 +770,7 @@ if(navigator.hid)navigator.hid.addEventListener("disconnect",e=>{if(e.device===d
 $("demo").onclick=()=>{
  if(demo)return closeSession();
  loaded=0;peaks=[];profileName="";suggested=null;
- demoSlots=[];demo=true;hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,ddc:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
+ demoSlots=[];demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,ddc:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
 };
 $("loadProfile").onclick=()=>$("profile").click();
@@ -812,7 +863,7 @@ $("apply").onclick=()=>{
  });
 };
 
-// The editor models the DAC's peaking filters, before headroom or effects.
+// The editor models the DAC's native filters, before headroom or effects.
 const defaultFrequencies=()=>base.skip===2?[60,250,1000,4000,12000]:[31,63,125,250,500,1000,2000,4000,8000,16000];
 const hzText=hz=>hz>=1000?+(hz/1000).toFixed(2)+"k":String(Math.round(hz));
 const graph=$("graph"), ctx=graph.getContext("2d");
@@ -833,10 +884,17 @@ function drawEditor(){
  draft.forEach((b,i)=>{
   const strip=document.createElement("div");
   strip.className="strip";
-  strip.innerHTML='<span>PK '+(i+1)+'</span><input type="number" min="20" max="20000" step="1">'+
+  strip.innerHTML='<select aria-label="Band '+(i+1)+' filter type"><option value="PK">PK</option><option value="LSQ">LSQ</option><option value="HSQ">HSQ</option></select><input type="number" min="20" max="20000" step="1">'+
     '<div class="fader"><input type="range" min="-18" max="18" step=".1"></div>'+
-    '<input type="number" min="-18" max="18" step="any"><input type="number" min=".102" max="30" step="any">';
+    '<input type="number" min="-18" max="18" step="any"><input type="number" min=".1" max="30" step="any">';
   const [hz,fader,gain,q]=strip.querySelectorAll("input");
+  const type=strip.querySelector("select");
+  type.title="PK = Peak, LSQ = Low shelf, HSQ = High shelf";
+  type.value=b.type||"PK";
+  type.onchange=()=>{
+   if(!isShelf(b)&&type.value!=="PK"&&b.q===256)b.q=181;
+   b.type=type.value;show();edited();
+  };
   const show=()=>{
    hz.value=b.hz;
    gain.value=+(b.gain/256).toFixed(3);
@@ -864,14 +922,18 @@ function edited(){draftDirty=true;editorState()}
 function editorState(){
  const limit=bandLimit(),active=draft.filter(b=>b.gain);
  const ready=!busy&&hasFx&&base.play!==undefined&&!changes().length&&!base.ddc;
- for(const el of document.querySelectorAll(".channels input,.channels button"))el.disabled=busy;
- $("sort").disabled=$("reset").disabled=busy;
- $("saveEq").disabled=!ready||!draftDirty;
+ for(const el of document.querySelectorAll(".channels input,.channels select,.channels button"))el.disabled=busy;
+ $("loadPeq").disabled=$("sort").disabled=$("reset").disabled=busy;
+ const shelves=draft.some(isShelf),tooLoud=draft.some(b=>isShelf(b)&&b.gain>12*256);
+ const blocked=shelves&&!hasShelves;
+ $("saveEq").disabled=!ready||!draftDirty||blocked||tooLoud;
  $("restoreEq").disabled=busy||!draftDirty;
  $("curveName").textContent=draftDirty?"Edited preset":profileName||"Flat";
  $("editorHint").textContent=(draftDirty?"Unsaved edits. ":"")+
  (active.length>limit?"Only the first "+limit+" active bands are plotted and played. ":"")+
- (base.ddc?"The graph previews the editor before attenuation.":!hasFx?"Preview before attenuation. Edit offline or connect to save.":changes().length?"Apply or discard device changes before saving PEQ.":"Save PEQ replaces this slot. Enable Use preset and apply to listen.");
+ (tooLoud?"Shelf boost is limited to +12 dB. ":"")+
+ (blocked?"Saving shelves requires v16. Peak filters work on v15. ":"")+
+ (base.ddc?"Turn off Use preset and apply before saving.":!hasFx?"Preview before attenuation. Edit offline or connect to save.":changes().length?"Apply or discard device changes before saving PEQ.":"Save PEQ replaces this slot. Enable Use preset and apply to listen.");
  $("padNumber").textContent=$("padEdit").value;
  $("padEdit").style.setProperty("--fill",100*Number($("padEdit").value)/18+"%");
  let n=0;
@@ -956,8 +1018,36 @@ $("reset").onclick=()=>{
  draft=defaultFrequencies().map(hz=>({hz,q:256,gain:0}));
  draftDirty=true;drawEditor();
 };
+$("loadPeq").onclick=()=>$("peqFile").click();
+$("peqFile").onchange=async e=>{
+ const file=e.target.files[0],token=session;e.target.value="";
+ if(!file||busy)return;
+ try{
+  if(file.size>65536)throw Error("Choose a PEQ text file up to 64 KiB.");
+  let {bands,preamp}=parsePeq(await file.text());
+  if(token!==session||busy)return;
+  const defaults=defaultFrequencies(),limit=defaults.length;
+  if(bands.length>limit){
+   const list=describe(bands).split("\n").map((line,i)=>(i+1)+". "+line);
+   const answer=prompt("This slot holds "+limit+" filters. Enter the filter numbers to import, separated by commas.\n\n"+list.join("\n"),defaults.map((_,i)=>i+1).join(","));
+   if(answer===null)return;
+   const keep=answer.split(",").map(Number);
+   if(keep.length>limit||new Set(keep).size!==keep.length||keep.some(i=>!Number.isInteger(i)||i<1||i>bands.length))
+    throw Error("Choose up to "+limit+" distinct filter numbers.");
+   bands=keep.map(i=>bands[i-1]);
+  }
+  if(draftDirty&&!confirm("Replace the unsaved EQ draft with "+file.name+"?"))return;
+  const estimate=estimatePad(bands.filter(b=>b.gain).slice(0,bandLimit()));
+  const pad=preamp===null?Math.min(estimate,18):Math.ceil(-preamp);
+  draft=defaults.map((hz,i)=>bands[i]||{hz,q:256,gain:0});
+  $("padEdit").value=pad;
+  draftDirty=true;drawEditor();
+  note(file.name+" · "+bands.length+" filters staged. "+(preamp===null?"Auto headroom":pad!==-preamp?"Headroom rounded up to":"Headroom")+" "+pad+" dB."+
+   (estimate>pad?" Estimated "+estimate+" dB needed to avoid clipping.":""),estimate>pad);
+ }catch(err){note(err.message,true)}
+};
 $("export").onclick=()=>{
- const text=["Preamp: -"+$("padEdit").value+" dB",...draft.map((b,i)=>"Filter "+(i+1)+": ON PK Fc "+b.hz+" Hz Gain "+b.gain/256+" dB Q "+b.q/256)].join("\r\n");
+ const text=exportPeq(draft,$("padEdit").value);
  const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));
  link.download="Black Pearl EQ.txt";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
@@ -1174,7 +1264,6 @@ const updater=(()=>{
   const exclusive=working||!!rom;
   for(const id of ["demo","connect","refresh","apply","discard"])if(exclusive)$(id).disabled=true;
   for(const tab of document.querySelectorAll("[data-page]"))tab.disabled=exclusive&&tab.dataset.page!=="firmware";
-  if(exclusive)$("status").textContent=writing?"Flashing":rom?"Updater":"Working…";
  }
  const revision=v=>v?"v"+v:"unknown revision";
  function resetImage(){

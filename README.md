@@ -30,7 +30,11 @@ Applying independent settings saves the mode and current level in the existing D
 
 ### Editing a preset
 
-The EQ tab previews peaking filters before headroom and effects. Adjust frequency, gain and Q in each column or import a VDC file. **Auto** estimates the required headroom. **Save PEQ** and **Import VDC** use the same saved profile for the current mode. Disable **Use preset** and apply before replacing it. After saving, enable **Use preset** and apply to hear the correction. **Export EQ** creates a local text file. **Revert EQ** restores the saved bands.
+**Import PEQ** opens a Squiglink or Equalizer APO text export in the EQ editor. Review it before saving. Disabled filters are skipped. The DAC stores whole Hz, Q and gain in steps of 1/256, and 0–18 dB of headroom. A preamp of −6.3 dB becomes 7 dB of headroom. Without a preamp the editor estimates headroom.
+
+Peak filters (PK) work on v15. Low and high shelves (LSQ and HSQ, exported as LSC and HSC) use adjustable Q and require shelf-capable firmware (v16) to save. The controller can preview and export them offline. Shelf boost is limited to +12 dB.
+
+The EQ tab previews filters before headroom and effects. Adjust frequency, gain and Q in each column or import a VDC file. **Auto** estimates the required headroom. **Save PEQ** and **Import VDC** use the same saved profile for the current mode. Disable **Use preset** and apply before replacing it. After saving, enable **Use preset** and apply to hear the correction. **Export EQ** creates a local text file. **Revert EQ** restores the saved bands.
 
 ## v14 audio fixes
 
