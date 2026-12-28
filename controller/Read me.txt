@@ -9,7 +9,9 @@ GitHub Release. Browser flashing has only been tested in simulation.
 Keep the vendor updater and a known-good BIN available. Pause audio and
 remove headphones. Close other DAC tools. Choose a trusted BIN, then
 Enter update mode. When the DAC reappears, select Connect USB20. Check
-the device and backup before confirming installation. Keep the computer
+the device and backup before confirming installation. Units with an
+alternate flash record require a full installed CPU fingerprint check.
+If the CPU is already installed, choose Exit without flashing. Keep the computer
 awake and USB connected through readback and reboot. If a transfer fails,
 leave USB connected and use the vendor updater to restore the DAC.
 

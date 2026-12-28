@@ -178,7 +178,7 @@ async function updateBrowserTest(raw){
   const bin=Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),fw=PearlFirmware;
   const rom=new EventTarget();
   const reports=[{reportId:0,items:[{reportSize:8,reportCount:512}]}];
-  const mem=bin.slice();mem[0x2000]^=1;
+  const mem=bin.slice();mem.set([7,77,101,108],0x3f000);
   let pos=0,end=0,reboots=0,writes=0,reset=0;
   function mock(dev,attrs){
    return Object.assign(dev,attrs,{async open(){dev.opened=true},async close(){dev.opened=false}});
@@ -213,12 +213,14 @@ async function updateBrowserTest(raw){
   await wait("fwEnter");$("fwEnter").click();
   await wait("fwInspect");assert(reset===1,"reset count");$("fwInspect").click();
   await wait("fwReady");assert(!writes&&$("fwInstall").disabled,"read-only check");
+  assert($("fwBoard").textContent.includes("CPU verified by SHA-256")&&!$("fwExit").hidden,"alternate record");
+  assert($("fwStatus").textContent.includes("already installed"),"matching CPU");
   $("fwReady").click();
   window.confirm=()=>false;
   $("fwInstall").click();await wait("fwInstall");assert(!writes,"cancel");
   window.confirm=()=>true;
   $("fwInstall").click();await wait("fwClear");
-  assert(writes===497&&reboots===1&&mem.every((v,i)=>v===bin[i]),"installation");
+  assert(writes===497&&reboots===1&&mem.slice(0,fw.CPU).every((v,i)=>v===bin[i])&&mem[0x3f000]===7,"installation");
   assert($("fwBar").value===1,"progress");
   document.title="PASS simulated USB20 update";
  }catch(error){document.title="FAIL "+error.message}

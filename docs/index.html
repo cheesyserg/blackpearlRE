@@ -1081,7 +1081,17 @@ const PearlFirmware=(()=>{
  const BASE=0x48000000,CPU=0x1f0d0,EXT=0x37000,SIZE=0x40000;
  const BLOCK=256,REPORT=512,MAGIC=0x58585542;
  const APP={vendorId:0x3302,productId:0x43e8},ROM={vendorId:0x0666,productId:0x0888};
- const known=new Map([[0x9f7f26,13],[0x9f6d3b,14],[0xa0caeb,15],[0xa113a0,16]]);
+ // The header sum identifies a candidate build. Verify the installed CPU
+ // against its complete SHA-256 before accepting an alternate tail record.
+ const known=new Map([
+  [0xb194a5,{version:undefined,sha:"daa1a44cdb4c419907bc74263cedc0e257dbd6f3201bb987d36494a568f21bcd"}],
+  [0x9e7d0e,{version:8,sha:"4c104fb32dbfb9dcdfb1dbacdaba3a739ede77bdb0612461093e62517d5aaa80"}],
+  [0x9f7f26,{version:13,sha:"fc8efbe971de8c8a89f20fe85133ddbd23a1567eaa559e706b1c1bd6894ca6a8"}],
+  [0x9f6d3b,{version:14,sha:"8135cf69f6e546f5c6900cdad6fbc5004ef0df94a360f98418fe93f88d681c0a"}],
+  [0xa0caeb,{version:15,sha:"fb35167c0033929daad7fa21aa5ee1cf14de0bd638e3b84322b0a3cf3c4e2c74"}],
+  [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}]
+ ]);
+ const sha256=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
  const hex=data=>Array.from(data,x=>x.toString(16).padStart(2,"0")).join("");
  const view=a=>new DataView(a.buffer,a.byteOffset,a.byteLength);
  const check=(ok,message)=>{if(!ok)throw Error(message)};
@@ -1100,9 +1110,9 @@ const PearlFirmware=(()=>{
    &&d.getUint32(0x1560,true)===0x480036d8&&d.getUint32(0x1588,true)===0x480035e4,"Wrong board, firmware family or reset vectors.");
   check(sum===total(a.subarray(0,44))+total(a.subarray(48,CPU)),"CPU checksum mismatch.");
   check(total(a.subarray(EXT,EXT+71))===d.getUint32(92,true),"EXT checksum mismatch.");
-  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",a)));
+  const digest=await sha256(a);
   if(expected!==undefined)check(expected===digest,"Release SHA-256 mismatch. Discard this download.");
-  return {bytes:a,digest,sum,version:known.get(sum)};
+  return {bytes:a,digest,sum,version:known.get(sum)?.version};
  }
  async function get(url,accept){
   const response=await fetch(url,{headers:{Accept:accept},credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
@@ -1208,14 +1218,23 @@ const PearlFirmware=(()=>{
   }
   return result;
  }
- async function inspect(send,image){
+ async function inspect(send,image,progress=()=>{}){
   const info=await send(0x110);
   check(info.length>=44,"Incomplete bootloader handshake.");
   const head=await read(send,0,96),sum=layout(head);
-  const identity=await read(send,0x3f000,4);
-  check(hex(identity)==="0233e843","Flash identity is not Black Pearl 3302:43E8.");
+  const tail=hex(await read(send,0x3f000,4)),build=known.get(sum);
+  // CPU-only installations retain the unit's original final flash sector.
+  // Its first four bytes are not always the application USB VID/PID.
+  check(tail==="0233e843"||tail==="074d656c","Unrecognized flash identity. No changes made.");
   check(equal(await read(send,EXT,71),image.bytes.subarray(EXT,EXT+71)),"EXT data differs. Use the vendor updater for a full installation.");
-  return {sum,version:known.get(sum)};
+  if(tail!=="0233e843"){
+   check(build,"Cannot verify this installed CPU with the alternate flash record.");
+   const installed=await read(send,0,CPU,progress);
+   check(equal(installed.subarray(0,head.length),head)&&await sha256(installed)===build.sha,
+    "Installed CPU does not match a known Black Pearl build. No changes made.");
+   return {sum,version:build.version,verified:true,matches:equal(installed,image.bytes.subarray(0,CPU))};
+  }
+  return {sum,version:build?.version,matches:sum===image.sum};
  }
  async function program(send,image,progress){
   const safe=await validate(image.bytes,image.digest);
@@ -1257,7 +1276,7 @@ const updater=(()=>{
   $("fwExit").disabled=locked;
   $("fwReady").disabled=unavailable||!connected;
   $("fwInstall").disabled=unavailable||!connected||!$("fwReady").checked;
-  $("fwInstall").textContent=board&&image&&board.sum===image.sum?"Reinstall firmware":"Install firmware";
+  $("fwInstall").textContent=board?.matches?"Reinstall firmware":"Install firmware";
   if(failed)$("fwBoard").textContent="Transfer incomplete. The USB handle has been released. Keep the DAC connected and use the vendor updater.";
   else if(demo)$("fwBoard").textContent="Exit demo to use firmware updates.";
   else if(!connected)$("fwBoard").textContent=!navigator.hid?"WebHID is unavailable. Use desktop Chrome or Edge.":device?"Black Pearl connected. Choose Enter update mode.":"Connect USB20 to check the board and current CPU.";
@@ -1344,15 +1363,17 @@ const updater=(()=>{
   percent(0);status("Checking USB20 and reading the installed firmware…");
   if(!rom.opened)await rom.open();
   let current;
-  try{current=await fw.inspect(send,image)}
+  try{current=await fw.inspect(send,image,n=>{
+   $("fwBoard").textContent="Verifying installed CPU · "+Math.floor(100*n/fw.CPU)+"%";
+  })}
   catch(error){throw Error("Device check stopped before writing. "+error.message+" If USB20 remains connected, use the vendor updater.")}
 
   if(!rom?.opened)throw Error("Bootloader disconnected during the device check.");
   board=current;
-  $("fwBoard").textContent="Black Pearl 0.5 · CPU "+current.sum.toString(16).padStart(8,"0")+" · "+revision(current.version);
+  $("fwBoard").textContent="Black Pearl 0.5 · CPU "+current.sum.toString(16).padStart(8,"0")+" · "+revision(current.version)+(current.verified?" · CPU verified by SHA-256":"");
   const downgrade=current.version&&image.version&&image.version<current.version;
-  status(downgrade?"Downgrade from v"+current.version+" to v"+image.version+".":current.sum===image.sum?
-   "Installed CPU checksum already matches. You can exit without writing.":"Device and image checks passed. Ready to install.",!!downgrade);
+  status(downgrade?"Downgrade from v"+current.version+" to v"+image.version+".":current.matches?
+   (current.verified?"Selected CPU already installed. Choose Exit without flashing.":"Installed CPU checksum already matches. You can exit without writing."):"Device and image checks passed. Ready to install.",!!downgrade);
  });
  async function reboot(){
   try{
