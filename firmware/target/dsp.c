@@ -57,13 +57,13 @@ AT(swap_body) static void swap_words(u32 data,u32 bits,u32 words)
     }
 }
 
-/* Stock uses an eight-bit match count, including its wrap at 256. */
+/* Scan all expanded words, stopping at the first non-silent sample. */
 AT(is_silence) u32 is_silence(u32 data,u32 bytes,u32 mode)
 {
     u32 quiet=mode>1 ? 0x96969696 : 0;
-    u8 matches=0;
-    for (u32 i=0;i<bytes/4;i++) if (REG(data+4*i)==quiet) matches++;
-    return matches==bytes/4;
+    for (u32 i=0;i<bytes/sizeof(u32);i++)
+        if (REG(data+4*i)!=quiet) return 0;
+    return 1;
 }
 
 AT(convert_payload) void convert_payload(u32 data,u32 bits,u32 words)

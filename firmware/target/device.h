@@ -10,6 +10,10 @@ void apply_setting(u32);
 void usb_address(u32);
 void select_endpoint(u32);
 
+/* The input ring holds one expanded 32-bit word per channel sample. */
+u32 is_silence(u32 data, u32 bytes, u32 mode);
+void convert_payload(u32 data, u32 bits, u32 words);
+
 
 typedef struct { uint16_t hz,q; int16_t gain; } Peak;
 typedef struct {

@@ -88,13 +88,11 @@ bool arm_audio(const Board *board,const Usb *u,bool capture,uint32_t buffer,
     return true;
 }
 
-/* 15a10 deliberately samples only the first quarter. */
+/* Match v14 playback: inspect every expanded sample. */
 bool packet_silent(const uint32_t *words,unsigned samples,unsigned mode)
 {
-    unsigned n=samples/4;
     uint32_t marker=mode>1 ? 0x96969696u : 0;
-    if (!n) return false;
-    for (unsigned i=0;i<n;++i) if (words[i]!=marker) return false;
+    for (unsigned i=0;i<samples;++i) if (words[i]!=marker) return false;
     return true;
 }
 

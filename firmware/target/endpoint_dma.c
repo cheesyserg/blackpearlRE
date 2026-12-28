@@ -3,7 +3,7 @@
 #define FORMAT GP(0x15f64)
 #define PLAY GP(0x15468)
 extern void dma_mask(u32,u32,u32), dma_channel(u32,u32);
-extern void begin_play(u32,u32), convert_payload(u32,u32,u32);
+extern void begin_play(u32,u32);
 extern void program_dma(u32,const u32 *);
 
 typedef struct {
@@ -74,7 +74,8 @@ AT(finish_out) void finish_out(u32 ep,u32 stream,u32 control,u32 hz,u32 bits,
        before acknowledging the packet and moving the producer cursor. */
     u32 block=hz==1411200 ? 0x580 : 0xb00;
     u32 fifo=USB+32+4*ep;
-    REG(stream+24)+=block;
+    u32 start=REG(stream+24);
+    REG(stream+24)=start+block;
     u32 tail=HALF(USB+24);
     u32 stride=REG(FORMAT+4)>>3;
     if (tail && stride) {
@@ -86,9 +87,10 @@ AT(finish_out) void finish_out(u32 ep,u32 stream,u32 control,u32 hz,u32 bits,
     }
     u32 status=HALF(USB+22);
     REG(USB+20)=HALF(USB+20)|((status&~1u)<<16);
-    if (stride && REG(PLAY+44)==2)
-        convert_payload(buffer+4*(REG(PLAY+24)/stride),REG(FORMAT+4)&255,
-                        (block+tail)&65535);
+    /* The producer cursor now points past the block. Convert the completed
+       32-bit DSD words, including the tail, before copying wrapped samples. */
+    if (stride==4 && REG(PLAY+44)==2)
+        convert_payload(buffer+start,32,(block+tail)/sizeof(u32));
     stride=REG(FORMAT+4)>>3;
     if (stride) {
         u32 cursor=REG(stream+24)/stride, words=REG(stream+12);

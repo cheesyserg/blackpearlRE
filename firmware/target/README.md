@@ -195,7 +195,7 @@ HID-only, playback or duplex buffer. The speed return preserves bit 4 of
 the POWER register. Vendor dispatch runs in C. usb_io.c and usb_fifo.c implement indexed register accesses,
 capture endpoint stop and rearm, resume, report submission, FIFO sizing and
 CPU sample unpacking. A zero sample width returns early. The valid widths
-are two, three and four bytes. The 24-bit path preserves the low byte.
+are two, three and four bytes. The 24-bit path clears the low byte.
 
 board.c implements codec callback binding, dual shutdown, clock and route
 selection, pad control, ADC reads, the 8-band default template and timer
@@ -244,6 +244,24 @@ filters and both packet schedules. At 44.1 kHz the schedules accumulate
 The full-speed timer product is rounded to single precision before widening,
 as in the original. The full-speed odd buffer filter uses the observed +24
 byte offset while the packet pointer advances by 192 bytes.
+
+## v14 playback fixes
+
+The USB receive path expands each channel sample into one 32-bit word.
+Silence detection scans the entire expanded packet and stops on the first
+non-silent word. Empty and oversized packets leave the playback position
+and silence timer alone. Raw DSD byte swapping takes a word count. The DMA
+completion handler starts at the completed block, includes any FIFO tail
+and converts the data before copying the wrapped portion to the ring start.
+
+The volume keys now use both host channel levels. The louder level limits
+the shared offset before the individual channel trims are applied. The last
+step is shortened when necessary to reach the limit exactly.
+
+Run `python3 firmware/target/playback_test.py` from the repository root
+after the standalone build. These tests exercise the sealed image in
+Unicorn with simulated FIFO reads and DMA completion. The high-rate DMA
+cases are synthetic and do not change the USB rates offered to the host.
 
 ## Status LED polarity fix
 

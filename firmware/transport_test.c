@@ -115,7 +115,10 @@ int main(void)
     assert(arm_audio(&b,&u,true,0x110000,192,144,0));
     assert(*map(0x20020108)==0x200d0024 && *map(0x20021000)==0x20002);
     assert(*map(0x20020114)==0x01017902);
-    assert(packet_silent((uint32_t[]){0x96969696},4,2));
+    assert(packet_silent((uint32_t[]){0x96969696},1,2));
+    assert(!packet_silent((uint32_t[]){0x96969696,0x96969697},2,2));
+    assert(!packet_silent((uint32_t[]){0,0,0,1},4,0));
+    assert(packet_silent((uint32_t[256]){0},256,0));
     usb_fifos(&b,DUPLEX);
     assert((*map(0x200d0064)>>16)==0x88);
     *map(0x200d0010)=0;

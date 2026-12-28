@@ -72,13 +72,15 @@ def sense_cases(check,p):
     check(0x14848,(),{})
 
 def button_cases(check,p):
+    # Compare like-for-like host levels with stock. playback_test.py covers
+    # v14's deliberate change for unequal channels, on taps and repeats.
     for id,state,mode in product([14,15,39,40,41,42,43,44,45,46],range(4),[0,3]):
         fields={p+4:id,gp+0x153c4:mode,gp-0x78c:state,gp+0x15f86:0x8800,
-                gp+0x15f96:0xc000,gp+0x16656:0,gp+0x16018:0}
+                gp+0x15f96:0xc000c000,gp+0x16656:0,gp+0x16018:0}
         for slot in range(3): fields[gp+0x153fc+4*slot]=state
         for addr in (0x314c,0x31ec,0x346c): check(addr,(p,),fields)
     for id,count,level in product((42,43,44),(0,8,9,10,19,99),(0,0x8800,0xc000)):
-        check(0x11a84,(p,),{p+4:id,gp+0x15f96:level,gp+0x16656:0,gp-0x730:count,gp-0x734:count})
+        check(0x11a84,(p,),{p+4:id,gp+0x15f96:level*0x10001,gp+0x16656:0,gp-0x730:count,gp-0x734:count})
     for pin in range(64): check(0x11c9c,(pin,),{0x20110110:0xa5a55a5a,0x20110114:0x11223344})
     for i in range(18): check(0x150c8,(i,),{0x21004004:0xdeadbeef})
     for mask in range(128):

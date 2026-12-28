@@ -13,7 +13,7 @@ AT(rx_max) void rx_max(u32 bytes)
 }
 
 /* Non-DMA receive path. Pack samples into the most significant bytes of a
-   32-bit word. The 24-bit path leaves the lowest byte untouched. */
+   32-bit word. Read FIFO bytes in order and zero all unused low bits. */
 #define FIFO (USB+32+4*BYTE(endpoint+12))
 AT(receive_samples) void receive_samples(u32 endpoint,u32 buffer,u32 bytes,u32 stream,u32 width)
 {
@@ -23,9 +23,9 @@ AT(receive_samples) void receive_samples(u32 endpoint,u32 buffer,u32 bytes,u32 s
         if (width==2) REG(dst)=(u32)HALF(FIFO)<<16;
         else if (width==4) REG(dst)=REG(FIFO);
         else if (width==3) {
-            BYTE(dst+1)=BYTE(FIFO);
-            BYTE(dst+2)=BYTE(FIFO);
-            BYTE(dst+3)=BYTE(FIFO);
+            u32 word=(u32)BYTE(FIFO)<<8;
+            word|=(u32)BYTE(FIFO)<<16;
+            REG(dst)=word|((u32)BYTE(FIFO)<<24);
         }
         if (REG(stream+44)-1<=1 && (i&1)) {
             u32 current=REG(dst), previous=REG(dst-4);

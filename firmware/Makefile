@@ -47,6 +47,7 @@ standalone: target/unsealed.bin
 .PHONY: test-dsp test-reference
 test-dsp: standalone
 	python3 target/recovery_test.py
+	python3 target/playback_test.py
 	python3 target/dre_test.py
 	python3 target/effects_test.py
 	python3 target/rate_test.py

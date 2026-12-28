@@ -12,11 +12,10 @@
 #define TICKS REG(GP(-0x714))
 #define HIGH_SPEED (REG(GP(-0x78c))==1)
 #define WIDTH (REG(FORMAT+4)>>3)
-extern void receive_samples(u32,u32,u32,u32,u32),convert_payload(u32,u32,u32);
+extern void receive_samples(u32,u32,u32,u32,u32);
 extern void apply_levels(u32,u32,u32,u32,u32,u32),process_bands(u32,u32,u32,u32,u32);
 extern void rx_command(u32),rx_size_set(u32),rx_addr_set(u32),rx_max(u32);
 extern int size_code(u32);
-extern u32 is_silence(u32,u32,u32);
 extern void arm_playback(u32,u32);
 
 /* DoP alternates markers on consecutive stereo frames. Raw DSD has
@@ -45,8 +44,7 @@ AT(begin_play) void begin_play(u32 play,u32 fmt)
 
 AT(play_helpers) static void check_silence(u32 p,u32 samples)
 {
-    /* Original passes the truncated sample count as a byte count here. */
-    if (!is_silence(p,(uint16_t)samples,(u8)MODE)) {
+    if (!is_silence(p,samples*sizeof(u32),MODE)) {
         QUIET_TICKS=0;
         SILENT=0;
     } else {
@@ -123,8 +121,9 @@ AT(receive7) void receive7(u32 ep,u32 init)
     u32 saved=BYTE(USB+14);
     select_endpoint(BYTE(ep+12));
     u32 n=HALF(USB+24);
-    if ((int32_t)REG(ep+4)<(int32_t)(REG(ep+8)+n)) {
+    if (!n || (int32_t)REG(ep+4)<(int32_t)(REG(ep+8)+n)) {
         rx_command(HALF(USB+22)&0xff00);
+        select_endpoint(saved);
         return;
     }
     if (HALF(USB+22)&1) {
@@ -133,13 +132,14 @@ AT(receive7) void receive7(u32 ep,u32 init)
             if (state==3) REG(PLAY)=4;
             else if (state==4) REG(PLAY)=0;
         }
+        u32 width=WIDTH;
         if (REG(FORMAT)>=1411200) arm_playback(ep,n);
-        else if (WIDTH) {
-            u32 p=RING+4*(CURSOR/WIDTH);
-            receive_samples(ep,RING,n,PLAY,WIDTH);
-            check_silence(p,n/WIDTH);
-            if (MODE==0) effects_pcm(p,n/WIDTH);
-            if (MODE==2) convert_payload(RING+4*(CURSOR/WIDTH),(u8)REG(FORMAT+4),n);
+        else if (width) {
+            u32 p=RING+4*(CURSOR/width), samples=n/width;
+            receive_samples(ep,RING,n,PLAY,width);
+            check_silence(p,samples);
+            if (MODE==0) effects_pcm(p,samples);
+            if (MODE==2) convert_payload(p,width*8,samples);
             rx_command(HALF(USB+22)&0xff00);
             advance_playback(n);
         }

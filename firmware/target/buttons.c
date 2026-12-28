@@ -32,8 +32,10 @@ AT(button_press) void button_press(u32 key)
 }
 AT(step_level) static void step_level(int direction,int repeat)
 {
-    int base=FIELD(0x32),delta=(int16_t)HALF(SETTING+10);
-    int current=base+delta+FIELD(0xb4);
+    /* Limit the shared offset using the louder host channel. Keep both
+       USB levels independent when applying the offset and channel trims. */
+    int left=FIELD(0x32),right=FIELD(0x34),delta=(int16_t)HALF(SETTING+10);
+    int current=(left>right?left:right)+delta+FIELD(0xb4);
     int low=FIELD(0x22),high=FIELD(0x24);
     if(direction>0 ? current>=high : current<=low) {
         BYTE(GP(-0x768))=2;
@@ -43,9 +45,11 @@ AT(step_level) static void step_level(int direction,int repeat)
         BYTE(GP(-0x767))=1;
         return;
     }
-    HALF(SETTING+10)=delta+direction*((high-low)/100);
-    REG(LEVELS+36)=volume_code(base,low,high,0,FIELD(0xc2));
-    REG(LEVELS+40)=volume_code(FIELD(0x32),FIELD(0x22),FIELD(0x24),1,FIELD(0xc4));
+    int step=(high-low)/100;
+    int room=direction>0 ? high-current : current-low;
+    HALF(SETTING+10)=delta+direction*(step<room?step:room);
+    REG(LEVELS+36)=volume_code(left,low,high,0,FIELD(0xc2));
+    REG(LEVELS+40)=volume_code(right,low,high,1,FIELD(0xc4));
     BYTE(LEVELS+32)=1;
     REG(SETTING+4)=2;
     BYTE(GP(-0x72c))=1;

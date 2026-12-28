@@ -236,6 +236,33 @@ def test():
                 log.append(('EP0',bytes(m.mem_read(ctx,26)).hex()))
             if i in (0x11c9c,0x14b10,0x72bc,0x7640,0x75e0,0x8fb4,0x99b8,0x9814,0x139c4,0x13a60,0x13af8,0x120ec,0x11de4,0x8a50,0x8a78,0x15a10,0x8d04,0x8d10,0x8d1c,0x8d3c,0x8e5c,0x148a0,0x1f74,0x172a0,0x172bc,0x172d8,0x172e4,0x172f0,0x17314,0x17334,0x17350): log.append(('return',m.reg_read(UC_RISCV_REG_A0)))
         a,b=[item[1] for item in pair]
+        if i==0x8d84 and args[4]==3:
+            # Stock emits three byte stores per sample. v14 emits one
+            # zero-padded word. Stereo swaps must also have zero padding.
+            merged=[]
+            j=0
+            for sample in range(args[2]//3):
+                addr=a[j][0]-1
+                assert addr%4==0
+                assert [(x,n) for x,n,v in a[j:j+3]]==[(addr+k,1) for k in (1,2,3)]
+                word=sum(a[j+k][2]<<(8+8*k) for k in range(3))
+                merged.append((addr,4,word))
+                j+=3
+                if sample%2 and fields[args[3]+44] in (1,2):
+                    for dest in (addr,addr-4):
+                        x,n,v=a[j]
+                        assert (x,n)==(dest,4)
+                        merged.append((x,n,v&0xffffff00))
+                        j+=1
+            assert j==len(a)
+            a=merged
+        if i==0x15a10 and args[1]==256*4:
+            # Stock counts matching words in an 8-bit register. Exactly 256
+            # matches must now return true instead of wrapping back to 0.
+            marker=0x96969696 if args[2]>1 else 0
+            if all(v==marker for v in fields.values()):
+                assert a[-1]==('return',0) and b[-1]==('return',1)
+                a[-1]=('return',1)
         if i==0x43e0:
             # v6 starts in standard mode, with six rather than eight playback clocks.
             field=hex(gp+0x15f64+82)

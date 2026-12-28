@@ -6,9 +6,15 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 **Hardware compatibility** — This build targets the Black Pearl 0.5 hardware studied here. A matching USB ID alone does not establish compatibility. Keep a working recovery method and a copy of your original firmware before flashing. A full reflash can erase saved settings.
 
+## v14 audio test build
+
+This branch corrects 24-bit PCM padding, raw DSD conversion, silence detection and stereo volume changes from the hardware buttons. The controller, saved settings format and USB rate limits are unchanged. The [v13 release](https://github.com/cheesyserg/blackpearlRE/releases/tag/v13) remains available for rollback.
+
+For a playback check, start at low volume. Play 24-bit PCM, pause through a few seconds of silence and resume. Set different left and right levels on the host, then tap and hold each volume button to check the balance away from the volume limits.
+
 ## Recovery and button diagnostics
 
-Connect with no buttons pressed for normal playback. To start recovery on v13, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
+Connect with no buttons pressed for normal playback. To start recovery on v13 or v14, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
 
 This shortcut runs after board and button initialization, before loading DSP settings. It requires working startup code and USB hardware. It cannot restore a damaged bootloader.
 
@@ -60,6 +66,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
+| `Black-Pearl-0.5-v14-audio.bin` | `8e37699076290673878167337d69522e4fd150dff2f4aa86c6577ea89a6ce183` |
 | `Black-Pearl-0.5-v13-recovery.bin` | `7bf39ef9b4991fbc29780f713ed25abf09aeac469cf3adcd47df198756e8c64e` |
 | `Black-Pearl-0.5-DSP-v8.bin` | `6af6da0bb769b6c07ef15099ea20e2f38d0f7b70bb9603c8b2327478fa0972c1` |
 
