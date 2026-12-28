@@ -63,8 +63,8 @@ Changing selection or headroom writes the record again. Avoid rapid saves.
 
 ## Memory
 
-The NOLOAD section at 0x128000 uses 8236 bytes including 256 for the saved
-and staged records. This frees 1344 bytes compared with v4. The 256 KiB
+The NOLOAD section at 0x128000 uses 8248 bytes in v13, including 256 for the saved
+and staged records and 12 for the button diagnostics. The 256 KiB
 image and CPU extent are unchanged. The existing mixed-permission linker
 warning remains for relocated SRAM. Test real-time deadlines on hardware.
 

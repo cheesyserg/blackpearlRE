@@ -1,10 +1,18 @@
 # TRN Black Pearl firmware
 
-[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download DSP v8](https://github.com/cheesyserg/blackpearlRE/releases/tag/v8) · [Firmware internals](firmware/target/README.md)
+[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v13](https://github.com/cheesyserg/blackpearlRE/releases/tag/v13) · [Firmware internals](firmware/target/README.md)
 
 Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with two CS43131 converters. The firmware is based on Black Pearl 0.5 and runs the audio processing on the dongle. Once settings are saved, the browser can be closed.
 
 **Hardware compatibility** — This build targets the Black Pearl 0.5 hardware studied here. A matching USB ID alone does not establish compatibility. Keep a working recovery method and a copy of your original firmware before flashing. A full reflash can erase saved settings.
+
+## Recovery and button diagnostics
+
+Connect with no buttons pressed for normal playback. To start recovery on v13, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
+
+This shortcut runs after board and button initialization, before loading DSP settings. It requires working startup code and USB hardware. It cannot restore a damaged bootloader.
+
+If the DAC starts in playback mode instead, leave it connected. Close Pearl Control and the updater, then open the [button diagnostic](controller/Black-Pearl-v13-buttons.html) locally in desktop Edge or Chrome. The tool reads the first and last startup samples and the live button inputs. Unplugging clears the readings.
 
 ## Using Pearl Control
 
@@ -50,8 +58,9 @@ sha256sum firmware/target/black-pearl-hybrid.bin
 
 The output is a 262,144-byte image. Only the sealed BIN is intended for the updater. The linker emits an RWX segment warning because the original layout places writable state and code in the same instruction SRAM.
 
-| DSP v8 | SHA-256 |
+| Firmware image | SHA-256 |
 | --- | --- |
+| `Black-Pearl-0.5-v13-recovery.bin` | `7bf39ef9b4991fbc29780f713ed25abf09aeac469cf3adcd47df198756e8c64e` |
 | `Black-Pearl-0.5-DSP-v8.bin` | `6af6da0bb769b6c07ef15099ea20e2f38d0f7b70bb9603c8b2327478fa0972c1` |
 
 ## Tests

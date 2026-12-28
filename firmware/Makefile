@@ -32,7 +32,7 @@ TARGET_SRC = target/viper.c  target/effects.c target/dre.c target/sram.c target/
              target/requests.c target/format.c target/payload.c target/endpoint_dma.c \
              target/factory.c target/usb_fifo.c target/usb_io.c target/adc.c \
              target/board.c target/profiles.c target/enumeration.c target/capture.c \
-             target/stream.c
+             target/stream.c target/recovery.c
 
 target/firmware.elf: $(TARGET_SRC) descriptors.inc target/stream.h target/device.h target/firmware.ld Makefile
 	$(RVCC) $(BOOTFLAGS) -fno-strict-aliasing -fno-jump-tables -Wall -Wextra -Werror -nostdlib -T target/firmware.ld -Wl,--no-relax,-Map,target/firmware.map $(TARGET_SRC) -o $@
@@ -46,6 +46,7 @@ standalone: target/unsealed.bin
 
 .PHONY: test-dsp test-reference
 test-dsp: standalone
+	python3 target/recovery_test.py
 	python3 target/dre_test.py
 	python3 target/effects_test.py
 	python3 target/rate_test.py

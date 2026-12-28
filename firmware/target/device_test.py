@@ -110,6 +110,7 @@ def setup(stock):
         m.hook_add(UC_HOOK_CODE,call,i,begin=pc,end=pc)
     # New preset load is tested against simulated ROM in tests/check_reports.py.
     if not stock:
+        m.mem_map(0x21010000,4096)
         put(m,0x4800b23a,0x8067)
         put(m,0x480054e4,0x8067)
     put(m,0x80080,address(0x9500))
@@ -138,13 +139,20 @@ def test():
             m.emu_start(address(i),0x9800,count=30000)
             assert m.reg_read(UC_RISCV_REG_PC)==0x9800
         a,b=[item[1] for item in pair]
+        if i==0xfa3c and not values[gp+0x15428]:
+            # GPIO15 is briefly configured then restored after ADC setup.
+            k=next(j for j,x in enumerate(b) if x[0]==0x2011003c)
+            assert b[k][2]==0xe0 and b[k+1]==(0x14c84,3)
+            assert b[k+5][0]==0x2011003c
+            assert all(0x128000<=x[0]<0x132000 for x in b[k+2:k+5])
+            b=b[:k]+b[k+6:]
         if a!=b:
             j=next((j for j,t in enumerate(zip(a,b)) if t[0]!=t[1]),min(len(a),len(b)))
             raise AssertionError((hex(i),args,values,j,a[j:j+3],b[j:j+3]))
         count+=1
     for bits,sample,profile in product((0,1<<20,1<<21),(5,6,899,900),(0,1)):
         check(0xfa3c,(),{gp+0x15428:0,gp+0x153c4:3,0x120000:sample,
-                         gp+0x15f49:profile,0x20110110:bits,gp-0x578:profile})
+                         gp+0x15f49:profile,0x20110110:bits|32768,gp-0x578:profile})
     check(0xfa3c,(),{gp+0x15428:1})
     for port in (0,1,2):
         for i,args in [(0x7f90,(1,)),(0x7fdc,(24000000,100000)),(0x8014,(134,)),

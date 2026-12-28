@@ -173,7 +173,10 @@ AT(process_audio_report) u32 process_audio_report(u32 packet,u32 context)
             request_reset();
         }
         /* No raw device memory or flash transactions on this interface. */
-        if (command==31 || command==32) fx_report(packet,report,direction);
+        if (command==33 && direction==GET) {
+            extern void key_report(u32,u32);
+            key_report(packet,report);
+        } else if (command==31 || command==32) fx_report(packet,report,direction);
         else if (command==30) dre_report(packet,report,direction);
         else if (command!=0 && command!=13) {
             if (direction==GET) get_audio(packet,report);

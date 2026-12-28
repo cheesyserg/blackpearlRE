@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Pearl · Button check</title>
+<style>body{background:#101417;color:#ecf2f5;font:16px/1.6 system-ui;margin:6vh auto;max-width:670px;padding:20px}small,p{color:#bac5cd}button,pre{border:0;border-radius:10px;padding:14px;font-size:16px}button{background:#8ee9d0;color:#101417;cursor:pointer}pre{background:#1c252a;white-space:pre-wrap}h1{letter-spacing:-1px}strong{color:#8ee9d0}</style>
+<small>PEARL CONTROL / V13</small><h1>Button check</h1>
+<p>Use Chrome or Edge with v13 in normal playback mode. Close Pearl Control and the updater. Pause music and disconnect headphones before pressing Volume Up.</p>
+<button id="connect">Connect DAC</button>
+<p id="status" role="status">Only reads the button sensors. No settings are written.</p>
+<pre id="result">Waiting for the DAC…</pre>
+<p>After connecting, press Play/Pause and Volume Up together briefly. The last pressed reading stays visible. Volume Up may change the device volume. Check the level before listening.</p>
+<p>The recovery shortcut expects Play pressed and ADC 1 between 101 and 193 for three consecutive readings. The startup readings stay available until unplugged.</p>
+<script>
+const button=document.querySelector('#connect'),statusLine=document.querySelector('#status'),out=document.querySelector('#result');
+let device,timer,limit,last='—',waiting=false;
+function line(n){return 'Play '+(n>>20&1?'down':'up')+'   ADC 0: '+(n&1023)+'   ADC 1: '+(n>>10&1023)}
+function report(e){
+ const d=e.data;
+ if(e.reportId!==75||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==33||d.getUint32(3,true)!==0x0d59454b)return;
+ clearTimeout(limit);waiting=false;
+ const first=d.getUint32(7,true),end=d.getUint32(11,true),count=d.getUint32(15,true),live=d.getUint32(19,true);
+ if(live>>20&1)last=line(live);
+ out.textContent=['Boot first   '+line(first),'Boot last    '+line(end),'Boot samples '+count,'','Live         '+line(live),'Last Play    '+last].join('\n');
+ statusLine.textContent='Connected · read-only';
+}
+async function stop(message){
+ clearInterval(timer);clearTimeout(limit);waiting=false;
+ const prev=device;device=null;
+ if(prev){prev.removeEventListener('inputreport',report);await prev.close().catch(()=>{})}
+ button.disabled=false;button.textContent='Connect DAC';statusLine.textContent=message;
+}
+async function poll(){
+ if(!device||waiting)return;
+ waiting=true;
+ const data=new Uint8Array(63);data.set([128,33]);
+ limit=setTimeout(()=>stop('No v13 reply. Check firmware and close other DAC utilities.'),2000);
+ try{await device.sendReport(75,data)}catch(e){stop(e.message)}
+}
+button.onclick=async()=>{
+ if(device)return stop('Disconnected');
+ if(!navigator.hid){statusLine.textContent='Open this file in desktop Chrome or Edge.';return}
+ button.disabled=true;
+ try{
+ const [d]=await navigator.hid.requestDevice({filters:[{vendorId:0x3302,productId:0x43e8}]});
+ if(!d)return stop('No device selected');
+ device=d;await d.open();last='—';out.textContent='Reading…';
+ d.addEventListener('inputreport',report);button.disabled=false;button.textContent='Disconnect';
+ timer=setInterval(poll,100);poll()
+ }catch(e){stop(e.message)}
+};
+window.addEventListener('pagehide',()=>stop('Disconnected'));
+</script></html>

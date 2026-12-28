@@ -7,6 +7,7 @@
 #define INPUT GP(0x153c4)
 #define PADS 0x20110000u
 
+extern void check_recovery(void);
 extern void early_board(void), init_play(u32), init_capture(u32), init_bus(u32);
 extern void init_control(u32), bind_codec(u32,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32);
 extern int init_events(u32);
@@ -82,6 +83,7 @@ AT(application_init) int application_init(void)
     enable_input(2,1);
     enable_input(3,1);
     REG(PADS+16)=0x210;
+    check_recovery();
     REG(GP(-0x78c))=!!BYTE(BOARD+9);
     set_profile(CONTROL,BOARD+8);
     load_levels(GP(-0x770),GP(-0x774));
