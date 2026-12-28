@@ -105,6 +105,35 @@ async function main(){
  dev.badCrc=true;await assert.rejects(fw.inspect(send,image),/CRC/);dev.badCrc=false;
  dev.disconnected=true;await assert.rejects(fw.inspect(send,image),/disconnected/);dev.disconnected=false;
  assert.equal((await fw.inspect(send,image)).version,15);
+ // CPU-only updates leave some devices with a different final sector.
+ // The alternate record never authorizes a write by itself.
+ const tailPrefix=[7,77,101,108];
+ dev.flash.set(tailPrefix,0x3f000);
+ let inspected=0;
+ assert.deepEqual(await fw.inspect(send,image,n=>inspected=n),
+  {version:15,sum:image.sum,matches:true,verified:true});
+ assert.equal(inspected,fw.CPU);
+ dev.flash[0x37000]^=1;
+ await assert.rejects(fw.inspect(send,image),/EXT/);
+ dev.flash[0x37000]^=1;
+ dev.flash[44]^=1;
+ await assert.rejects(fw.inspect(send,image),/Cannot verify/);
+ dev.flash[44]^=1;
+ // Swap bytes without changing the additive checksum or header.
+ [dev.flash[128],dev.flash[129]]=[dev.flash[129],dev.flash[128]];
+ assert.notEqual(dev.flash[128],dev.flash[129]);
+ await assert.rejects(fw.inspect(send,image),/does not match/);
+ for(const file of process.argv.slice(2)){
+  const installed=await fw.validate(new Uint8Array(readFileSync(file)));
+  dev.flash=installed.bytes.slice();
+  dev.flash.set(tailPrefix,0x3f000);
+  const current=await fw.inspect(send,image);
+  assert(current.verified&&current.sum===installed.sum&&current.matches===(installed.sum===image.sum));
+  assert((await fw.inspect(send,installed)).matches);
+  console.log("PASS alternate record and CPU digest",installed.sum.toString(16));
+ }
+ dev.flash=bytes.slice();
+ assert.equal(dev.reboots,0);
  assert.equal(dev.writes,0);
  const damaged=await fw.validate(bytes);damaged.bytes[7000]^=1;
  await assert.rejects(fw.program(send,damaged,()=>{}),/checksum/);
