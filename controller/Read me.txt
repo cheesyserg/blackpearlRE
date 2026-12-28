@@ -1,8 +1,17 @@
 Pearl Control for Windows
 
 Extract the zip, then double-click Start.cmd or open Pearl Control.html in
-Microsoft Edge or Google Chrome. The app runs locally without a server,
-driver installation, or internet access. It does not flash firmware.
+Microsoft Edge or Google Chrome. The app runs locally without a server
+or extra driver installation. Online updates require internet access.
+The experimental Firmware tab supports a local BIN or the latest stable
+GitHub Release. Browser flashing has only been tested in simulation.
+
+Keep the vendor updater and a known-good BIN available. Pause audio and
+remove headphones. Close other DAC tools. Choose a trusted BIN, then
+Enter update mode. When the DAC reappears, select Connect USB20. Check
+the device and backup before confirming installation. Keep the computer
+awake and USB connected through readback and reboot. If a transfer fails,
+leave USB connected and use the vendor updater to restore the DAC.
 
 1. Try demo lets you explore the controls without a device.
 2. Plug in the TRN Black Pearl. Close other DAC utilities.

@@ -1,14 +1,26 @@
 # TRN Black Pearl firmware
 
-[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v13](https://github.com/cheesyserg/blackpearlRE/releases/tag/v13) · [Firmware internals](firmware/target/README.md)
+[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v15](https://github.com/cheesyserg/blackpearlRE/releases/tag/v15) · [Firmware internals](firmware/target/README.md)
 
 Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with two CS43131 converters. The firmware is based on Black Pearl 0.5 and runs the audio processing on the dongle. Once settings are saved, the browser can be closed.
 
 **Hardware compatibility** — This build targets the Black Pearl 0.5 hardware studied here. A matching USB ID alone does not establish compatibility. Keep a working recovery method and a copy of your original firmware before flashing. A full reflash can erase saved settings.
 
-## v15 independent volume test build
+## Updating firmware
 
-Use the matching local [controller](docs/index.html) in Chrome or Edge. The hosted controller may be an earlier release. With headphones disconnected and playback paused, select **Volume → Independent volume → Apply changes**. Confirm the level before resuming playback. Linked volume is the default.
+[Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). The v15 firmware ran on a physical Black Pearl. **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
+
+1. Pause playback, disconnect headphones, connect one Black Pearl directly to USB and close any other updater or control apps. Use desktop Chrome or Edge.
+2. Select **Get latest release** or **Open BIN**. Online downloads are compared against the GitHub Release SHA-256 digest. For local files, check the displayed digest against a trusted copy.
+3. Select **Enter update mode** and choose the Black Pearl. Wait for it to reappear as **USB20**. If already in update mode, skip the restart.
+4. Select **Connect USB20**. The app checks the HID reports, handshake, existing CPU layout, board identifier and EXT data before enabling installation. You can exit without writing if the installed checksum matches.
+5. Check the target and backup, then select **Install firmware** and confirm. Leave the page open, the computer awake and USB connected. A successful installation reads back the entire CPU region before requesting a reboot. Select **Connect DAC** when playback returns.
+
+Only the CPU region is written. The updater requires matching EXT data and leaves settings sectors outside the write range. Back up your preferences first. If a write fails, keep the device connected and use the original updater with a known-good image. A partially written image may prevent the button shortcut from working.
+
+## v15 independent volume
+
+Open Pearl Control in Chrome or Edge. With headphones disconnected and playback paused, select **Volume → Independent volume → Apply changes**. Confirm the level before resuming playback. Linked volume is the default.
 
 In Independent mode the DAC buttons and controller adjust both CS43131s in 0.5 dB steps. USB channel volume commands update the stored host levels for relinking. The DAC ignores those levels while Independent is on. Audio already scaled by a player or OS mixer stays scaled. The device keeps the channel trims and DSP headroom. Explicit USB master mute requests are handled, though the descriptors only advertise channel volume. Use the DAC buttons for level control.
 
@@ -43,7 +55,7 @@ Open [Pearl Control](https://cheesyserg.github.io/blackpearlRE/) in desktop Chro
 3. Adjust playback level, channel trim, PCM filter, LED or DSP settings. Select **Apply changes** and keep the DAC connected until verification finishes.
 4. After changing playback modes, select the new output in Windows and check its volume before putting on headphones. Reconnect in Pearl Control to read the new mode.
 
-The controller communicates directly with the DAC. VDC conversion runs in the browser. The page has no analytics, remote scripts or upload service. It cannot install firmware.
+The controller communicates directly with the DAC. VDC conversion runs in the browser. The page has no analytics, remote scripts or upload service. The online update check contacts GitHub on request. Selected local BINs and audio profiles stay on your computer.
 
 ## Playback modes
 
@@ -91,9 +103,14 @@ Run from the repository root. The host models need a C compiler with UBSan. The 
 make -C firmware check
 make -C firmware test-dsp
 bash tests/compare-viper.sh
+node tests/updater.js
 ```
 
-The last command uses GCC and G++ to compare the embedded effects with the pinned upstream implementation. For the browser smoke test, run `node tests/test.js` and open the generated `tests/smoke.html` in Chrome or Edge. The tab title reports the result.
+The comparison script uses GCC and G++ to check the embedded effects against the pinned upstream implementation. The updater tests use Node 22 or later and a simulated USB device. Run `node tests/test.js` to generate both controller and updater smoke tests. Open `tests/smoke.html` and `tests/updater-smoke.html` in Chrome or Edge and check the tab titles for the results.
+
+### Publishing compatible releases
+
+For each stable version, publish one Black Pearl 0.5 BIN with the version in the filename, for example `Black-Pearl-0.5-v15-volume.bin`. Commit the same file under `docs/firmware/` in the release tag and deploy it with Pages. Keep the BIN binary in Git and update the narrow ignore exception. The browser discovers the latest stable tag using GitHub's release API and requires the asset digest. The Pages mirror and tagged raw file allow cross-origin downloads when GitHub's attachment redirect is blocked by the browser. Never substitute an older image if the latest download fails.
 
 For optional differential tests, supply your own unmodified Black Pearl 0.5 image as `firmware/stock.bin` and run `make -C firmware test-reference`. The verifier checks its digest before running comparisons. The factory image, its disassembly and vendor updater are excluded.
 

@@ -151,3 +151,63 @@ async function tests(){
  }catch(e){document.title="FAIL "+e.message}
 }
 fs.writeFileSync(path.join(__dirname,"smoke.html"),src.replace("</script>","("+tests.toString()+")();</script>"));
+
+// A generated test page uses only a simulated HID service and BIN.
+const simulatedStartup=String.raw`
+ const updaterFixture=new EventTarget();
+ Object.defineProperty(navigator,"hid",{value:updaterFixture});
+ window.confirm=()=>true;
+`;
+async function updateBrowserTest(raw){
+ try{
+  const assert=(pass,label)=>{if(!pass)throw Error(label+" "+$("fwStatus").textContent)};
+  const bin=Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),fw=PearlFirmware;
+  const rom=new EventTarget();
+  const reports=[{reportId:0,items:[{reportSize:8,reportCount:512}]}];
+  const mem=bin.slice();mem[0x2000]^=1;
+  let pos=0,end=0,reboots=0,writes=0,reset=0;
+  function mock(dev,attrs){
+   return Object.assign(dev,attrs,{async open(){dev.opened=true},async close(){dev.opened=false}});
+  }
+  mock(rom,{...fw.ROM,collections:[{inputReports:reports,outputReports:reports}],
+   async sendReport(id,a){
+    const d=new DataView(a.buffer),cmd=d.getUint16(4,true),n=d.getUint16(8,true);
+    let result=new Uint8Array();
+    if(cmd===0x110)result=new Uint8Array(44);
+    if(cmd===0x120||cmd===0x122){
+     pos=d.getUint32(14,true)-0x48000000;end=pos+d.getUint32(18,true);
+    }
+    if(cmd===0x121){
+     writes++;mem.set(a.subarray(14,14+n),pos);pos+=n;result=Uint8Array.of(0);
+    }
+    if(cmd===0x123){result=mem.slice(pos,Math.min(pos+256,end));pos+=result.length}
+    if(cmd===0x124)reboots++;
+    const packet=fw.packet(cmd+256,result);
+    rom.dispatchEvent(Object.assign(new Event("inputreport"),{reportId:0,data:new DataView(packet.buffer)}));
+   }
+  });
+  const app=mock(new EventTarget(),{...fw.APP,collections:[{outputReports:[{reportId:75,items:[{reportSize:8,reportCount:63}]}]}],
+   async sendReport(id,a){assert(id===75&&a[0]===1&&a[1]===255,"restart report");reset++}});
+  navigator.hid.requestDevice=async opts=>[opts.filters[0].vendorId===fw.ROM.vendorId?rom:app];
+  document.querySelector('[data-page="firmware"]').click();
+  const file=new File([bin],"test.bin");
+  $("fwFile").onchange({target:{files:[file]}});
+  async function wait(id){
+   for(let i=0;i<200&&$(id).disabled;i++)await sleep(10);
+   assert(!$(id).disabled,"unavailable "+id);
+  }
+  await wait("fwEnter");$("fwEnter").click();
+  await wait("fwInspect");assert(reset===1,"reset count");$("fwInspect").click();
+  await wait("fwReady");assert(!writes&&$("fwInstall").disabled,"read-only check");
+  $("fwReady").click();
+  window.confirm=()=>false;
+  $("fwInstall").click();await wait("fwInstall");assert(!writes,"cancel");
+  window.confirm=()=>true;
+  $("fwInstall").click();await wait("fwClear");
+  assert(writes===497&&reboots===1&&mem.every((v,i)=>v===bin[i]),"installation");
+  assert($("fwBar").value===1,"progress");
+  document.title="PASS simulated USB20 update";
+ }catch(error){document.title="FAIL "+error.message}
+}
+const encoded=fs.readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v15-volume.bin")).toString("base64");
+fs.writeFileSync(path.join(__dirname,"updater-smoke.html"),src.replace("<script>","<script>"+simulatedStartup).replace("</script>","("+updateBrowserTest.toString()+")("+JSON.stringify(encoded)+");</script>"));

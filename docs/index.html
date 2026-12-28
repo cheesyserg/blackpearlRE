@@ -132,6 +132,22 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 #curveName{max-width:28vw}
 }
 @media(max-width:440px){.status{font-size:0;gap:0}.actions{gap:5px}.regions span:nth-child(odd){display:none}.regions{grid-template-columns:repeat(3,1fr)}#curveName{display:none}}
+#firmware{max-width:1020px;padding-block:20px}
+#firmware:not([hidden])~footer{display:none}
+#firmware .settingsGrid{margin-bottom:12px}
+#firmware .settingsGrid>div{padding-top:10px}
+#firmware p{margin-block:6px}
+#firmware a{color:var(--blue)}
+#firmware .settingsGrid{margin-top:18px}
+.fwButtons{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.fwTransfer{border-top:1px solid var(--line);padding-top:16px}
+#fwBar{width:100%;height:12px}
+#fwStatus,#fwImage,#fwBoard,#fwLog{overflow-wrap:anywhere}
+#fwImage{font-weight:600}
+#fwDigest,#fwLog{display:block;font:12px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--muted)}
+#fwConsent{justify-content:flex-start;margin-top:14px}
+#fwLog{background:var(--paper);padding:12px}
+@media(max-height:510px) and (min-width:761px){aside{overflow:auto}nav button{height:55px}}
 </style>
 </head>
 <body>
@@ -142,6 +158,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <button data-page="output"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>Volume</button>
 <button data-page="effects"><svg viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-13 3 5h3"/></svg>Effects</button>
 <button data-page="hardware"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>Device</button>
+<button data-page="firmware"><svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Firmware</button>
 </nav>
 <a class="guide" href="https://github.com/cheesyserg/blackpearlRE" target="_blank" rel="noopener noreferrer" title="Source and user guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.2"/></svg>Guide</a>
 </aside>
@@ -243,6 +260,40 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <label for="mode">Output register profile</label><select id="mode" disabled><option value="0">0x06</option><option value="1">0x1E</option></select>
 <p class="hint">Hardware effects are unverified. Pause playback and unplug headphones before switching.</p></div></div></details>
 
+</section>
+<section id="firmware" class="page settings" hidden>
+<div class="row"><h1>Firmware update</h1><span class="tag">Black Pearl 0.5 · Experimental</span></div>
+<p>Pause audio, unplug headphones and close other updater tools. Use desktop Chrome or Edge with a direct USB connection.</p>
+<p class="hint">Browser flashing has passed simulated transfers only. Keep the original updater available for recovery.</p>
+<div class="settingsGrid">
+<div>
+<h2>1 &nbsp; Choose firmware</h2>
+<p class="hint">Check GitHub for the latest stable release or open a trusted Black Pearl BIN on this computer.</p>
+<div class="fwButtons"><button id="fwOnline" class="primary">Get latest release</button><button id="fwLocal">Open BIN…</button></div>
+<input type="file" id="fwFile" accept=".bin,application/octet-stream" hidden>
+<div id="fwImage">No firmware selected</div>
+<output id="fwDigest"></output>
+<p><a href="https://github.com/cheesyserg/blackpearlRE/releases/latest" target="_blank" rel="noopener noreferrer">Release notes and downloads ↗</a></p>
+</div>
+<div>
+<h2>2 &nbsp; Connect updater</h2>
+<p class="hint">Choose Black Pearl to restart it in update mode. Once it reappears, choose USB20. If already in update mode, go straight to USB20.</p>
+<div class="fwButtons"><button id="fwEnter">Enter update mode</button><button id="fwInspect">Connect USB20</button></div>
+<p id="fwBoard" class="hint">The connection check reads the device before any flash write.</p>
+<button id="fwExit" hidden>Exit without flashing</button>
+</div>
+</div>
+<div class="fwTransfer">
+<div class="row"><h2>3 &nbsp; Install and verify</h2><output id="fwPercent">0%</output></div>
+<progress id="fwBar" max="1" value="0" aria-label="Firmware installation progress"></progress>
+<p id="fwStatus" role="status" aria-live="polite">Choose an image to start. No automatic installation.</p>
+<p class="hint">Only the CPU region is written. A complete readback must match before reboot. Do not close this tab, unplug the DAC or let the computer sleep during installation.</p>
+<label id="fwConsent"><input type="checkbox" id="fwReady">I have the original updater and a working backup. My headphones are unplugged.</label>
+<div class="fwButtons"><button class="primary" id="fwInstall" disabled>Install firmware</button><button id="fwClear">Clear selection</button></div>
+<details><summary>Transfer log and recovery</summary>
+<pre id="fwLog"></pre>
+<p class="hint">If a transfer stops, keep the device connected. Close this page’s USB connection and use the vendor updater with a known-good BIN. If normal playback still starts, hold Play/Pause and Volume Up together while connecting for Black Pearl Recovery.</p>
+</details></div>
 </section>
 <footer><div id="message" role="status" aria-live="polite">Open in desktop Chrome or Edge to connect, or try the demo.</div><div class="actions"><button id="refresh" disabled>Read settings</button><button id="discard" disabled>Discard</button><button class="primary" id="apply" disabled>Apply changes</button></div></footer>
 </main>
@@ -570,6 +621,7 @@ function render(){
  $("down").disabled=$(k).disabled||v<=-60;
  $("up").disabled=$(k).disabled||v>=0;
  editorState();
+ updater.sync();
  $("balance").disabled=$("left").disabled||$("right").disabled;
 }
 function change(k,v){
@@ -932,6 +984,319 @@ for(const tab of document.querySelectorAll("[data-page]"))tab.onclick=()=>{
  for(const b of document.querySelectorAll("[data-page]"))b.setAttribute("aria-pressed",tab===b);
  window.scrollTo(0,0);paint();
 };
+
+// Firmware transport. Fixed Black Pearl 0.5 CPU layout only.
+const PearlFirmware=(()=>{
+ const REPO="cheesyserg/blackpearlRE";
+ const BASE=0x48000000,CPU=0x1f0d0,EXT=0x37000,SIZE=0x40000;
+ const BLOCK=256,REPORT=512,MAGIC=0x58585542;
+ const APP={vendorId:0x3302,productId:0x43e8},ROM={vendorId:0x0666,productId:0x0888};
+ const known=new Map([[0x9f7f26,13],[0x9f6d3b,14],[0xa0caeb,15]]);
+ const hex=data=>Array.from(data,x=>x.toString(16).padStart(2,"0")).join("");
+ const view=a=>new DataView(a.buffer,a.byteOffset,a.byteLength);
+ const check=(ok,message)=>{if(!ok)throw Error(message)};
+ const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+ function layout(a){
+  check(a.length>=96&&hex(a.subarray(0,44))==="6f00400a5350564000100048414d414f00c0000028db004834db0048040000004350550000000048d0f00100"
+   &&hex(a.subarray(48,96))==="4d4f440000700348000000000000000050424b00007003480000000000000000455854000070034847000000ca080000",
+   "Unrecognized Black Pearl 0.5 CPU or resource layout.");
+  return view(a).getUint32(44,true);
+ }
+ async function validate(bytes,expected){
+  check(bytes.length===SIZE,"Expected a 262,144-byte firmware BIN.");
+  const a=bytes.slice(),d=view(a),sum=layout(a);
+  const total=data=>data.reduce((s,n)=>s+n,0);
+  check(d.getUint32(0x3f000,true)===0x43e83302&&d.getUint32(0xd828,true)===0x352e3003
+   &&d.getUint32(0x1560,true)===0x480036d8&&d.getUint32(0x1588,true)===0x480035e4,"Wrong board, firmware family or reset vectors.");
+  check(sum===total(a.subarray(0,44))+total(a.subarray(48,CPU)),"CPU checksum mismatch.");
+  check(total(a.subarray(EXT,EXT+71))===d.getUint32(92,true),"EXT checksum mismatch.");
+  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",a)));
+  if(expected!==undefined)check(expected===digest,"Release SHA-256 mismatch. Discard this download.");
+  return {bytes:a,digest,sum,version:known.get(sum)};
+ }
+ async function get(url,accept){
+  const response=await fetch(url,{headers:{Accept:accept},credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
+  check(response.ok,"Download failed (HTTP "+response.status+").");
+  return response;
+ }
+ async function latest(status){
+  const api="https://api.github.com/repos/"+REPO+"/releases/";
+  const release=await (await get(api+"latest","application/vnd.github+json")).json();
+  const tag=release.tag_name;
+  check(!release.draft&&!release.prerelease&&/^v[1-9]\d*$/.test(tag),"No compatible stable release.");
+  const candidates=release.assets.filter(a=>/^Black-Pearl-0\.5-v[1-9]\d*-[a-z0-9-]+\.bin$/i.test(a.name)&&a.name.startsWith("Black-Pearl-0.5-"+tag+"-"));
+  check(candidates.length===1,"Latest release needs a single matching Black Pearl BIN.");
+  const asset=candidates[0];
+  check(asset.size===SIZE&&asset.state==="uploaded"&&/^sha256:[0-9a-f]{64}$/.test(asset.digest)&&Number.isSafeInteger(asset.id),"Release file size or SHA-256 metadata is missing or invalid.");
+  status("Downloading "+tag+" · "+asset.name);
+  // The GitHub attachment redirect does not always allow cross-origin reads.
+  const paths=["https://cheesyserg.github.io/blackpearlRE/firmware/"+asset.name,
+   "https://raw.githubusercontent.com/"+REPO+"/"+tag+"/docs/firmware/"+asset.name,api+"assets/"+asset.id];
+  let bytes;
+  for(const url of paths){
+   try{
+    const response=await get(url,"application/octet-stream");
+    bytes=new Uint8Array(await response.arrayBuffer());break;
+   }catch(error){if(url===paths.at(-1))throw Error("Could not fetch "+tag+". Download its BIN from Releases and select it locally.")}
+  }
+  const image=await validate(bytes,asset.digest.slice(7));
+  check(!image.version||image.version===Number(tag.slice(1)),"Release tag and CPU revision disagree.");
+  return {...image,name:asset.name,version:Number(tag.slice(1)),online:true};
+ }
+ function crc(bytes){
+  let n=0xffffffff;
+  for(const byte of bytes){
+   n^=byte;
+   for(let bit=0;bit<8;bit++)n=(n>>>1)^((n&1)?0xedb88320:0);
+  }
+  return (~n)>>>0;
+ }
+ function packet(cmd,body=new Uint8Array()){
+  const a=new Uint8Array(REPORT),d=view(a);
+  check(body.length<=BLOCK,"Invalid firmware block size.");
+  d.setUint32(0,MAGIC,true);d.setUint16(4,cmd,true);
+  a[7]=Number(cmd===0x110);d.setUint16(8,body.length,true);
+  d.setUint32(10,crc(a.subarray(0,10)),true);
+  if(body.length){a.set(body,14);d.setUint32(14+body.length,crc(body),true)}
+  return a;
+ }
+ function reply(cmd,a){
+  check(a.length>=14,"Truncated bootloader response.");
+  const d=view(a),n=d.getUint16(8,true);
+  check(d.getUint32(0,true)===MAGIC&&d.getUint32(10,true)===crc(a.subarray(0,10)),"Invalid bootloader header or CRC.");
+  check(d.getUint16(4,true)===cmd+0x100&&a[6]===0,"Unexpected bootloader acknowledgement.");
+  check(n===0||n+18<=a.length,"Incomplete bootloader response.");
+  const body=a.slice(14,14+n);
+  check(!n||crc(body)===d.getUint32(14+n,true),"Bootloader data CRC mismatch.");
+  if(cmd===0x121)check(n>0&&body[0]===0,"Write acknowledgement rejected.");
+  if(cmd===0x120||cmd===0x122||cmd===0x124)check(!n||body[0]===0,"Bootloader rejected the operation.");
+  return body;
+ }
+ function exchange(dev,cmd,body){
+  const request=packet(cmd,body);
+  return new Promise((resolve,reject)=>{
+   let sent=false,result,done=false;
+   function finish(error){
+    if(done||(!error&&(!sent||!result)))return;
+    done=true;clearTimeout(timer);
+    dev.removeEventListener("inputreport",receive);
+    navigator.hid.removeEventListener("disconnect",disconnected);
+    if(error)reject(error);else resolve(result);
+   }
+   function disconnected(e){if(e.device===dev)finish(Error("USB disconnected during transfer."))}
+   function receive(e){
+    if(e.reportId!==0)return;
+    try{result=reply(cmd,new Uint8Array(e.data.buffer,e.data.byteOffset,e.data.byteLength));finish()}
+    catch(error){finish(error)}
+   }
+   const timer=setTimeout(()=>finish(Error("Timeout waiting for command 0x"+cmd.toString(16)+".")),cmd===0x120?32000:12000);
+   dev.addEventListener("inputreport",receive);
+   navigator.hid.addEventListener("disconnect",disconnected);
+   Promise.resolve().then(()=>dev.sendReport(0,request)).then(()=>{sent=true;finish()},finish);
+  });
+ }
+ function hasReport(dev,key,id,bytes){
+  const match=c=>(c[key]||[]).some(r=>r.reportId===id&&r.items.reduce((total,x)=>total+x.reportSize*x.reportCount,0)===8*bytes)||(c.children||[]).some(match);
+  return dev.collections.some(match);
+ }
+ function checkRom(dev){
+  check(dev.vendorId===ROM.vendorId&&dev.productId===ROM.productId&&hasReport(dev,"inputReports",0,REPORT)&&hasReport(dev,"outputReports",0,REPORT),
+   "Expected USB20 (0666:0888) with unnumbered 512-byte input and output reports. Use the vendor updater for this device.");
+ }
+ function area(address,length){
+  const a=new Uint8Array(16),d=view(a);
+  d.setUint32(0,address,true);d.setUint32(4,length,true);d.setUint32(8,BLOCK,true);
+  return a;
+ }
+ async function read(send,offset,length,progress=()=>{}){
+  await send(0x122,area(BASE+offset,length));
+  const result=new Uint8Array(length);
+  for(let pos=0;pos<length;pos+=BLOCK){
+   const data=await send(0x123);
+   check(data.length===Math.min(BLOCK,length-pos),"Invalid readback length at byte "+pos+".");
+   result.set(data,pos);progress(pos+data.length);
+  }
+  return result;
+ }
+ async function inspect(send,image){
+  const info=await send(0x110);
+  check(info.length>=44,"Incomplete bootloader handshake.");
+  const head=await read(send,0,96),sum=layout(head);
+  const identity=await read(send,0x3f000,4);
+  check(hex(identity)==="0233e843","Flash identity is not Black Pearl 3302:43E8.");
+  check(equal(await read(send,EXT,71),image.bytes.subarray(EXT,EXT+71)),"EXT data differs. Use the vendor updater for a full installation.");
+  return {sum,version:known.get(sum)};
+ }
+ async function program(send,image,progress){
+  const safe=await validate(image.bytes,image.digest);
+  const cpu=safe.bytes.subarray(0,CPU);
+  progress("Preparing CPU flash",0);
+  await send(0x120,area(BASE,CPU));
+  for(let pos=0;pos<CPU;pos+=BLOCK){
+   try{await send(0x121,cpu.subarray(pos,pos+BLOCK))}
+   catch(error){throw Error("Write at CPU byte "+pos+" failed. "+error.message)}
+   progress("Writing CPU",Math.min(CPU,pos+BLOCK)/(CPU*2));
+  }
+  const actual=await read(send,0,CPU,n=>progress("Verifying CPU",.5+n/(CPU*2)));
+  const mismatch=actual.findIndex((x,i)=>x!==cpu[i]);
+  check(mismatch<0,"Readback mismatch at CPU byte "+mismatch+".");
+ }
+ return {APP,ROM,CPU,SIZE,validate,latest,checkRom,hasReport,exchange,inspect,program,packet,reply};
+})();
+
+const updater=(()=>{
+ const fw=PearlFirmware;
+ let image=null,rom=null,board=null,working=false,writing=false,failed=false;
+ const percent=n=>{
+  $("fwBar").value=n;
+  $("fwPercent").textContent=Math.floor(100*n)+"%";
+ };
+ function status(message,error=false){
+  $("fwStatus").textContent=message;
+  $("fwStatus").className=error?"error":"";
+  $("fwLog").textContent+=new Date().toLocaleTimeString()+"  "+message+"\n";
+ }
+ function sync(){
+  const connected=!!rom?.opened&&!!board;
+  const locked=working||busy||demo;
+  const unavailable=locked||!image||!navigator.hid;
+  for(const id of ["fwOnline","fwLocal","fwFile","fwClear"])$(id).disabled=locked||connected;
+  $("fwEnter").disabled=unavailable||connected||failed;
+  $("fwInspect").disabled=unavailable||connected||!!device||failed;
+  $("fwExit").hidden=!connected||failed;
+  $("fwExit").disabled=locked;
+  $("fwReady").disabled=unavailable||!connected;
+  $("fwInstall").disabled=unavailable||!connected||!$("fwReady").checked;
+  $("fwInstall").textContent=board&&image&&board.sum===image.sum?"Reinstall firmware":"Install firmware";
+  if(failed)$("fwBoard").textContent="Transfer incomplete. The USB handle has been released. Keep the DAC connected and use the vendor updater.";
+  else if(demo)$("fwBoard").textContent="Exit demo to use firmware updates.";
+  else if(!connected)$("fwBoard").textContent=!navigator.hid?"WebHID is unavailable. Use desktop Chrome or Edge.":device?"Black Pearl connected. Choose Enter update mode.":"Connect USB20 to check the board and current CPU.";
+  const exclusive=working||!!rom;
+  for(const id of ["demo","connect","refresh","apply","discard"])if(exclusive)$(id).disabled=true;
+  for(const tab of document.querySelectorAll("[data-page]"))tab.disabled=exclusive&&tab.dataset.page!=="firmware";
+  if(exclusive)$("status").textContent=writing?"Flashing":rom?"Updater":"Working…";
+ }
+ const revision=v=>v?"v"+v:"unknown revision";
+ function resetImage(){
+  image=null;$("fwReady").checked=false;
+  $("fwImage").textContent="No firmware selected";$("fwDigest").textContent="";
+  $("fwLog").textContent="";percent(0);
+ }
+ async function release(){
+  const old=rom;rom=board=null;$("fwReady").checked=false;
+  if(old?.opened)await old.close().catch(()=>{});
+ }
+ async function task(fn){
+  if(working||busy||demo)return;
+  working=true;sync();
+  try{await fn()}
+  catch(error){
+   const message=error.name==="NotFoundError"?"No device selected.":error.message;
+   if(writing)failed=true;
+   await release();
+   status(message+(failed?" Keep USB connected. Use the vendor updater to recover before rebooting.":""),true);
+  }finally{
+   working=writing=false;render();
+  }
+ }
+ function display(selected){
+  image=selected;
+  $("fwImage").textContent=image.name+" · "+(image.online?"GitHub SHA-256 verified":"Local file · internal checks passed");
+  $("fwDigest").textContent="SHA-256  "+image.digest;
+  status((image.online?"Downloaded "+revision(image.version)+". ":"Local integrity checks do not establish the file’s origin. ")+"Ready for the device check.");
+ }
+ $("fwOnline").onclick=()=>task(async()=>{
+  resetImage();status("Checking GitHub releases…");
+  try{display(await fw.latest(status))}
+  catch(error){throw Error(error.message+" You can also select a trusted local BIN.")}
+ });
+ $("fwLocal").onclick=()=>$("fwFile").click();
+ $("fwFile").onchange=e=>{
+  const file=e.target.files[0];e.target.value="";
+  if(!file)return;
+  task(async()=>{
+   resetImage();
+   if(file.size!==fw.SIZE||!/\.bin$/i.test(file.name))throw Error("Select a 262,144-byte .bin for Black Pearl 0.5.");
+   display({...await fw.validate(new Uint8Array(await file.arrayBuffer())),name:file.name,online:false});
+  });
+ };
+ $("fwClear").onclick=()=>{if(!working&&!rom){resetImage();status("Selection cleared.");sync()}};
+ $("fwReady").onchange=sync;
+ async function pick(filter){
+  const list=await navigator.hid.requestDevice({filters:[filter]});
+  if(list.length!==1)throw Error("Select one device to continue.");
+  return list[0];
+ }
+ $("fwEnter").onclick=()=>task(async()=>{
+  if(!image||rom)return;
+  if(changes().length||draftDirty)throw Error("Apply or discard pending edits before restarting the DAC.");
+  const dev=device||await pick(fw.APP);
+  if(dev.vendorId!==fw.APP.vendorId||dev.productId!==fw.APP.productId||!fw.hasReport(dev,"outputReports",ID,63))
+   throw Error("Choose the Black Pearl audio control interface.");
+  if(!confirm("Restart "+dev.productName+" in update mode? Pause audio and unplug headphones first. This disconnects playback. No firmware is written yet."))return;
+  if(!dev.opened)await dev.open();
+  try{
+   const command=new Uint8Array(63);command.set([1,255]);
+   await dev.sendReport(ID,command);
+  }catch(error){
+   throw Error("Restart request was not confirmed. If USB20 appeared, choose Connect USB20. "+error.message);
+  }finally{
+   if(device===dev)closeSession();
+   else if(dev.opened)await dev.close().catch(()=>{});
+  }
+  status("Restart requested. Wait for USB20, then click Connect USB20.");
+ });
+ const send=(cmd,data)=>fw.exchange(rom,cmd,data);
+ $("fwInspect").onclick=()=>task(async()=>{
+  if(rom||device||!image)return;
+  const selected=await pick(fw.ROM);
+  fw.checkRom(selected);
+  rom=selected;
+  percent(0);status("Checking USB20 and reading the installed firmware…");
+  if(!rom.opened)await rom.open();
+  let current;
+  try{current=await fw.inspect(send,image)}
+  catch(error){throw Error("Device check stopped before writing. "+error.message+" If USB20 remains connected, use the vendor updater.")}
+
+  if(!rom?.opened)throw Error("Bootloader disconnected during the device check.");
+  board=current;
+  $("fwBoard").textContent="Black Pearl 0.5 · CPU "+current.sum.toString(16).padStart(8,"0")+" · "+revision(current.version);
+  const downgrade=current.version&&image.version&&image.version<current.version;
+  status(downgrade?"Downgrade from v"+current.version+" to v"+image.version+".":current.sum===image.sum?
+   "Installed CPU checksum already matches. You can exit without writing.":"Device and image checks passed. Ready to install.",!!downgrade);
+ });
+ async function reboot(){
+  try{
+   await send(0x124);
+   status(writing?"Verified all CPU bytes. Reboot acknowledged. Reconnect the DAC after playback returns.":"Reboot acknowledged. No changes written.");
+  }catch(error){
+   status((writing?"All CPU bytes verified. ":"No data written. ")+"Reboot not confirmed. Check whether playback returned. "+error.message,true);
+  }finally{await release()}
+ }
+ $("fwExit").onclick=()=>task(async()=>{if(board&&!failed)await reboot()});
+ $("fwInstall").onclick=()=>task(async()=>{
+  if(!rom?.opened||!board||!image||!$("fwReady").checked)return;
+  const warning=board.version&&image.version&&image.version<board.version?"DOWNGRADE from v"+board.version+" to v"+image.version+".\n\n":"";
+  if(!confirm(warning+"Write "+image.name+" to the connected Black Pearl 0.5?\n\nSHA-256 "+image.digest+"\n\nA power interruption can leave the DAC in update mode. Keep this tab open and USB connected."))return;
+  $("fwReady").checked=false;
+  percent(0);
+  let last="";
+  await fw.program(send,image,(phase,n)=>{
+   if(!writing){writing=true;sync()}
+   if(phase!==last){last=phase;status(phase+"…")}
+   percent(n);
+  });
+  failed=false;
+  await reboot();
+ });
+ navigator.hid?.addEventListener("disconnect",e=>{
+  if(e.device!==rom||working)return;
+  release();status("USB20 disconnected. Reconnect and run the device check again.",true);render();
+ });
+ window.addEventListener("beforeunload",e=>{if(writing){e.preventDefault();e.returnValue=true}});
+ return {sync};
+})();
+
 resetEditor();
 render();
 </script></body></html>

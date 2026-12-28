@@ -1,0 +1,127 @@
+// Exercise the embedded updater against a separate simulated HID bootloader.
+// No physical USB device is requested by these tests. Run with Node 22+.
+"use strict";
+const assert=require("node:assert/strict");
+const {crc32}=require("node:zlib");
+const {readFileSync}=require("node:fs");
+const path=require("node:path");
+const src=readFileSync(path.join(__dirname,"../docs/index.html"),"utf8");
+const core=src.slice(src.indexOf("const PearlFirmware="),src.indexOf("const updater="));
+const hid=new EventTarget();
+const bytes=new Uint8Array(readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v15-volume.bin")));
+const digest="0232c24b1eb252873ce7b8b45845746b314c7c24ad20e5add5e13cbe0e42db53";
+let asset={name:"Black-Pearl-0.5-v15-volume.bin",id:123,state:"uploaded",size:262144,digest:"sha256:"+digest};
+let requests=[];
+const fakeFetch=async url=>{
+ requests.push(url);
+ if(url.endsWith("releases/latest"))return Response.json({tag_name:"v15",assets:[asset]});
+ if(url.includes("github.io"))return new Response("",{status:404});
+ return new Response(bytes);
+};
+const fw=new Function("navigator","fetch",core+";return PearlFirmware")({hid},fakeFetch);
+function response(cmd,body){
+ const b=Buffer.alloc(512);
+ b.write("BUXX");b.writeUInt16LE(cmd+0x100,4);
+ b.writeUInt16LE(body.length,8);
+ b.writeUInt32LE(crc32(b.subarray(0,10)),10);
+ if(body.length){b.set(body,14);b.writeUInt32LE(crc32(Buffer.from(body)),14+body.length)}
+ return b;
+}
+class Boot extends EventTarget{
+ constructor(){
+  super();
+  Object.assign(this,fw.ROM);
+  const reports=[{reportId:0,items:[{reportSize:8,reportCount:512}]}];
+  this.collections=[{inputReports:reports,outputReports:reports}];
+  this.flash=bytes.slice();this.writes=0;this.reboots=0;
+ }
+ async sendReport(id,data){
+  assert.equal(id,0);assert.equal(data.length,512);
+  const b=Buffer.from(data),cmd=b.readUInt16LE(4),n=b.readUInt16LE(8);
+  assert.equal(b.toString("ascii",0,4),"BUXX");
+  assert.equal(b[6],0);assert.equal(b[7],+(cmd===0x110));
+  assert.equal(b.readUInt32LE(10),crc32(b.subarray(0,10)));
+  const body=b.subarray(14,14+n);
+  if(n)assert.equal(b.readUInt32LE(14+n),crc32(body));
+  assert(b.subarray(n?18+n:14).every(x=>x===0));
+  let out=[];
+  if(cmd===0x110)out=Buffer.alloc(44);
+  else if(cmd===0x122||cmd===0x120){
+   assert.equal(n,16);assert.equal(body.readUInt32LE(8),256);
+   this.pos=body.readUInt32LE(0)-0x48000000;this.left=body.readUInt32LE(4);
+   if(cmd===0x120){
+    assert.equal(this.pos,0);assert.equal(this.left,0x1f0d0);
+    this.flash.fill(0xff,0,this.left);
+   }
+  }else if(cmd===0x123){
+   assert(this.left>0);
+   out=this.flash.slice(this.pos,this.pos+Math.min(this.left,256));
+   if(this.mismatch&&this.writes&&this.pos===512)out[5]^=1;
+   this.pos+=out.length;this.left-=out.length;
+  }else if(cmd===0x121){
+   assert.equal(n,Math.min(256,this.left));
+   this.flash.set(body,this.pos);
+   this.writes++;this.pos+=n;this.left-=n;
+   out=[this.refuse?1:0];
+  }else if(cmd===0x124)this.reboots++;
+  else assert.fail("Unexpected command");
+  const ack=response(cmd,out);
+  if(this.badCrc)ack[10]^=1;
+  if(this.disconnected){
+   hid.dispatchEvent(Object.assign(new Event("disconnect"),{device:this}));return;
+  }
+  this.dispatchEvent(Object.assign(new Event("inputreport"),{
+   reportId:0,data:new DataView(ack.buffer,ack.byteOffset,ack.length)
+  }));
+ }
+}
+async function main(){
+ const image=await fw.validate(bytes,digest);
+ assert.equal(image.version,15);
+ for(const i of [0,32,44,56,0x1560,0xd828,0x10000,0x37020,0x3f000]){
+  const bad=bytes.slice();bad[i]^=1;
+  await assert.rejects(fw.validate(bad));
+ }
+ await assert.rejects(fw.validate(bytes.slice(1)));
+ assert.equal((await fw.latest(()=>{})).digest,digest);
+ assert.equal(requests.length,3);
+ asset.digest="sha256:"+"f".repeat(64);
+ await assert.rejects(fw.latest(()=>{}),/SHA-256 mismatch/);
+ asset.name="../../wrong.bin";
+ await assert.rejects(fw.latest(()=>{}),/matching/);
+ const dev=new Boot(),send=(cmd,data)=>fw.exchange(dev,cmd,data);
+ fw.checkRom(dev);
+ assert.throws(()=>fw.checkRom({...dev,collections:[]}));
+ assert.equal(Buffer.from(fw.packet(0x110)).subarray(0,14).toString("hex"),"425558581001000100006db58de8");
+ assert.throws(()=>fw.reply(0x120,response(0x121,[0])),/acknowledgement/);
+ const bad=response(0x123,[1,2]);bad[14]^=1;
+ assert.throws(()=>fw.reply(0x123,bad),/CRC/);
+ dev.flash[0x3f000]^=1;
+ await assert.rejects(fw.inspect(send,image),/identity/);
+ dev.flash[0x3f000]^=1;
+ dev.flash[0x37000]^=1;
+ await assert.rejects(fw.inspect(send,image),/EXT/);
+ dev.flash[0x37000]^=1;
+ dev.badCrc=true;await assert.rejects(fw.inspect(send,image),/CRC/);dev.badCrc=false;
+ dev.disconnected=true;await assert.rejects(fw.inspect(send,image),/disconnected/);dev.disconnected=false;
+ assert.equal((await fw.inspect(send,image)).version,15);
+ assert.equal(dev.writes,0);
+ const damaged=await fw.validate(bytes);damaged.bytes[7000]^=1;
+ await assert.rejects(fw.program(send,damaged,()=>{}),/checksum/);
+ assert.equal(dev.writes,0);
+ dev.refuse=true;
+ await assert.rejects(fw.program(send,image,()=>{}),/rejected/);
+ assert.equal(dev.writes,1);assert.equal(dev.reboots,0);
+ dev.refuse=false;dev.mismatch=true;
+ await assert.rejects(fw.program(send,image,()=>{}),/517/);
+ assert.equal(dev.reboots,0);
+ dev.mismatch=false;dev.writes=0;dev.flash[0x3c001]=123;
+ const tail=dev.flash.slice(fw.CPU);let pct=0;
+ await fw.program(send,image,(_,n)=>{assert(n>=pct&&n<=1);pct=n});
+ assert.equal(dev.writes,497);assert.equal(pct,1);
+ assert.deepEqual(dev.flash.slice(0,fw.CPU),bytes.slice(0,fw.CPU));
+ assert.deepEqual(dev.flash.slice(fw.CPU),tail);
+ await send(0x124);assert.equal(dev.reboots,1);
+ console.log("PASS release digest, file checks, boot identity, 497 HID writes, full readback, settings preservation, rejection, disconnect and CRC errors");
+}
+main().catch(e=>{console.error(e);process.exitCode=1});
