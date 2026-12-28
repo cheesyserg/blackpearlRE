@@ -612,7 +612,7 @@ function render(){
  $("connect").textContent=device?"Disconnect":"Connect DAC";$("connect").disabled=busy||demo;
  $("demo").textContent=demo?"Exit demo":"Try demo";$("demo").hidden=!!device;$("demo").disabled=busy;
  $("refresh").disabled=!active||busy;
- $("version").textContent=base.version?"FW "+base.version:"USB DAC";
+ $("version").textContent=base.version?"FW "+base.version+(hasShelves&&!demo?" · Shelf EQ":""):"USB DAC";
  $("apply").disabled=$("discard").disabled=!ready||!dirty;
  $("apply").textContent=demo?"Apply in demo":"Apply changes";
  for(const k of Object.keys(fields)){
@@ -1081,7 +1081,7 @@ const PearlFirmware=(()=>{
  const BASE=0x48000000,CPU=0x1f0d0,EXT=0x37000,SIZE=0x40000;
  const BLOCK=256,REPORT=512,MAGIC=0x58585542;
  const APP={vendorId:0x3302,productId:0x43e8},ROM={vendorId:0x0666,productId:0x0888};
- const known=new Map([[0x9f7f26,13],[0x9f6d3b,14],[0xa0caeb,15]]);
+ const known=new Map([[0x9f7f26,13],[0x9f6d3b,14],[0xa0caeb,15],[0xa113a0,16]]);
  const hex=data=>Array.from(data,x=>x.toString(16).padStart(2,"0")).join("");
  const view=a=>new DataView(a.buffer,a.byteOffset,a.byteLength);
  const check=(ok,message)=>{if(!ok)throw Error(message)};
