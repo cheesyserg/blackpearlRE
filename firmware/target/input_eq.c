@@ -97,6 +97,7 @@ AT(eq_write) int eq_write(u32 p)
 }
 AT(input_level_impl) static void input_level_impl(int base,int low,int high,u32 ch)
 {
+    if(dac_level) { eq_gain(ch,0,0); return; }
     int level=(int16_t)(base+HALF(GP(0x16656))+HALF(GP(0x16018)));
     if(level>high) level=high;
     if(level<low) level=low;

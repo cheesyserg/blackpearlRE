@@ -161,12 +161,18 @@ AT(settings_allowed) static int allowed(u32 i,u32 v)
 {
     return v<=maximum[i] && (i!=HZ || v>=20) && (i!=LOWPASS || v>=30) && (i!=BASS || v);
 }
+/* Ignore out-of-range startup codes, including levels above -40 dB. */
+AT(vol_valid) static int saved_option(u32 i,u32 v)
+{
+    if(i==DDC) return !v || (v>=81 && v<=121);
+    return allowed(i,v);
+}
 AT(settings_valid) static int read_settings(u32 slot,Settings *s)
 {
     read_chunk(slot,sizeof(*s),(u32)s);
     if(s->magic!=TAG || s->check!=digest((u32)s,offsetof(Settings,check)) ||
        s->dre>2 || s->other_pad>18) return 0;
-    for(u32 i=0;i<OPTIONS;i++) if(!allowed(i,s->values[i])) return 0;
+    for(u32 i=0;i<OPTIONS;i++) if(!saved_option(i,s->values[i])) return 0;
     return 1;
 }
 AT(settings_latest) static u32 latest(Settings *s)
@@ -184,11 +190,19 @@ AT(settings_boot) void restore_dsp(void)
     Settings s;
     if(!latest(&s)) return;
     for(u32 i=0;i<OPTIONS;i++) fx.option[i]=s.values[i];
+    /* The profile owns the DDC flag. Older records left its mirror zero. */
+    dac_level=fx.option[DDC];
+    fx.option[DDC]=0;
     fx.pad[0]=s.values[PAD];
     fx.pad[1]=s.other_pad;
     dre_restore(s.dre);
     HALF(GP(0x15f64)+82)=rate_count();
     fx.dirty=1;
+}
+AT(vol_start) static u32 startup_level(void)
+{
+    u32 level=dac_level;
+    return level && level<81 ? 81 : level;
 }
 AT(settings_collect) static void collect(Settings *s,u32 mode)
 {
@@ -196,7 +210,8 @@ AT(settings_collect) static void collect(Settings *s,u32 mode)
     for(u32 i=0;i<OPTIONS;i++) s->values[i]=fx.option[i];
     /* DDC enable and profile headroom belong to each PEQ record.
        Preserve independent fallback pads for empty slots. */
-    s->values[DDC]=0;
+    /* Limit the power-on level to -40 dB. A quieter choice stays quiet. */
+    s->values[DDC]=startup_level();
     s->values[PAD]=fx.pad[0];
     s->values[SKIP]=mode;
     s->other_pad=fx.pad[1];

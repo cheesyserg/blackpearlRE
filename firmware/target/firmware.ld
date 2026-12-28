@@ -30,13 +30,13 @@ SECTIONS {
     .vector_padding 0x480015ac : { *(.vector_padding) } > FLASH
     .default_bands 0x480015b0 : { *(.default_bands) *(.shutdown_pair_body) } > FLASH
     .dac_clock 0x48001640 : { *(.dac_clock) *(.codec_helpers) *(.address_stage) *(.packet) } > FLASH
-    .pcm_format 0x480019c0 : { *(.pcm_format) *(.profile_select) *(.format_data) *(.dre_apply) *(.rate_check) } > FLASH
+    .pcm_format 0x480019c0 : { *(.pcm_format) *(.profile_select) *(.format_data) *(.dre_apply) *(.rate_check) *(.vol_refresh) *(.vol_read) } > FLASH
     .dsd_format 0x48001e98 : { *(.dsd_format) } > FLASH
     .output_mode 0x48001f74 : { *(.output_mode) *(.prepare_body) *(.power_sequence) } > FLASH
     .pcm_a 0x480021ac : { *(.pcm_a) } > FLASH
     .pcm_b 0x480021d4 : { *(.pcm_b) } > FLASH
     .pcm_gain 0x480021fc : { *(.pcm_gain) } > FLASH
-    .filter_load 0x4800222c : { *(.filter_load) *(.settings_valid) *(.filter_data) *(.gain_write) *(.volume_helper) } > FLASH
+    .filter_load 0x4800222c : { *(.filter_load) *(.settings_valid) *(.filter_data) *(.gain_write) } > FLASH
     .dsd_setup 0x480023d0 : { *(.dsd_setup) } > FLASH
     .output_setup 0x48002408 : { *(.output_setup) } > FLASH
     .dsd_a 0x48002468 : { *(.dsd_a) } > FLASH
@@ -69,7 +69,7 @@ SECTIONS {
     .key_noop 0x48003138 : { *(.key_noop) } > FLASH
     .key_touch 0x4800313c : { *(.key_touch) } > FLASH
     .key_touch_second 0x48003144 : { *(.key_touch_second) } > FLASH
-    .button_press 0x4800314c : { *(.button_press) } > FLASH
+    .button_press 0x4800314c : { *(.button_press) *(.vol_step) } > FLASH
     .button_release 0x480031ec : { *(.button_release) *(.recovery_key) *(.report_slot) *(.key_touch_body) *(.step_level) } > FLASH
     .button_hold 0x4800346c : { *(.button_hold) } > FLASH
     .register_input 0x480034b8 : { *(.register_input) *(.button_hold_impl) } > FLASH
@@ -87,7 +87,7 @@ SECTIONS {
     .build_duplex 0x4800596c : { *(.build_duplex) *(.profile_valid) *(.profile_slot) *(.sin_kernel_body) *(.feedback_body) *(.play_init) *(.capture_transfer) } > FLASH
     .build_hid 0x48006080 : { *(.build_hid) *(.v_harm) } > FLASH
     .descriptors_high 0x48006150 : { *(.descriptors_high) *(.fx_reset) } > FLASH
-    .control_b 0x48006264 : { *(.control_b) *(.phy_body) *(.attach_phy) *(.report_init) *(.attach_body) *(.biquad_body) *(.v_filter) } > FLASH
+    .control_b 0x48006264 : { *(.control_b) *(.phy_body) *(.attach_phy) *(.report_init) *(.attach_body) *(.biquad_body) *(.v_filter) *(.vol_report) } > FLASH
     .handoff 0x48006640 : { *(.handoff) } > FLASH
     .default_vector 0x48006654 : { *(.default_vector) } > FLASH
     .schedule_timer 0x4800665c : { *(.schedule_timer) } > FLASH
@@ -108,7 +108,7 @@ SECTIONS {
     .adc_run 0x48006d0c : { *(.adc_run) } > FLASH
     .adc_options 0x48006d20 : { *(.adc_options) } > FLASH
     .adc_route 0x48006d84 : { *(.adc_route) *(.fx_set) } > FLASH
-    .load_capture_hw 0x48006e98 : { *(.load_capture_hw) } > FLASH
+    .load_capture_hw 0x48006e98 : { *(.load_capture_hw) *(.vol_relink) } > FLASH
     .disable_capture 0x4800720c : { *(.disable_capture) } > FLASH
     .adc_active 0x480072bc : { *(.adc_active) } > FLASH
     .setup_sense 0x480072d8 : { *(.setup_sense) } > FLASH
@@ -143,7 +143,7 @@ SECTIONS {
     .input_switches 0x48007acc : { *(.input_switches) *(.empty_pad) *(.input_level_impl) } > FLASH
     .eq_write 0x48007be4 : { *(.eq_write) } > FLASH
     .input_level 0x48007c58 : { *(.input_level) } > FLASH
-    .program_serial 0x48007ca4 : { *(.program_serial) *(.band_limit) } > FLASH
+    .program_serial 0x48007ca4 : { *(.program_serial) *(.band_limit) *(.unit_control) } > FLASH
     .volume_code 0x48007f10 : { *(.volume_code) } > FLASH
     .pad_direction 0x48007f40 : { *(.pad_direction) } > FLASH
     .bias_pad 0x48007f64 : { *(.bias_pad) } > FLASH
@@ -159,7 +159,7 @@ SECTIONS {
     .panel_clear 0x48008240 : { *(.panel_clear) } > FLASH
     .input_mode 0x48008290 : { *(.input_mode) *(.panel_word_impl) *(.spi_wait_byte_impl) *(.fx_report) } > FLASH
     .input_parameters 0x48008620 : { *(.input_parameters) } > FLASH
-    .enable_input 0x48008698 : { *(.enable_input) *(.fx_pad) } > FLASH
+    .enable_input 0x48008698 : { *(.enable_input) *(.fx_pad) *(.vol_code) } > FLASH
     .wake_mask 0x48008840 : { *(.wake_mask) } > FLASH
     .wake_line 0x48008864 : { *(.wake_line) } > FLASH
     .aux_route 0x48008890 : { *(.aux_route) } > FLASH
@@ -176,7 +176,7 @@ SECTIONS {
     .phy_bit1 0x48008c24 : { *(.phy_bit1) } > FLASH
     .address 0x48008c58 : { *(.address) } > FLASH
     .power 0x48008c6c : { *(.power) } > FLASH
-    .usb_attach 0x48008c84 : { *(.usb_attach) } > FLASH
+    .usb_attach 0x48008c84 : { *(.usb_attach) *(.volume_helper) } > FLASH
     .power_status 0x48008d04 : { *(.power_status) } > FLASH
     .tx_interrupts 0x48008d10 : { *(.tx_interrupts) } > FLASH
     .selected_ep 0x48008d1c : { *(.selected_ep) } > FLASH
@@ -206,7 +206,7 @@ SECTIONS {
     .clear_key 0x48009a68 : { *(.clear_key) *(.pair_body) } > FLASH
     .power_value 0x48009b60 : { *(.power_value) *(.power_sign) *(.logarithm) *(.exponential) *(.fx_render) } > FLASH
     .angle_pair 0x4800a5cc : { *(.angle_pair) } > FLASH
-    .square_root 0x4800a5f0 : { *(.square_root) } > FLASH
+    .square_root 0x4800a5f0 : { *(.square_root) *(.vol_valid) } > FLASH
     .root_bits 0x4800a6b4 : { *(.root_bits) *(.tiny_error_body) *(.huge_error_body) } > FLASH
     .math_error 0x4800a874 : { *(.math_error) } > FLASH
     .scaled_error 0x4800a87a : { *(.scaled_error) } > FLASH
@@ -222,9 +222,9 @@ SECTIONS {
     .reduce_angle 0x4800ab30 : { *(.reduce_angle) } > FLASH
     .cos_kernel 0x4800b000 : { *(.cos_kernel) *(.settings_boot) } > FLASH
     .reduce_large 0x4800b2c8 : { *(.reduce_large) *(.power_body) } > FLASH
-    .sin_kernel 0x4800bc38 : { *(.sin_kernel) *(.fx_path) } > FLASH
+    .sin_kernel 0x4800bc38 : { *(.sin_kernel) *(.fx_path) *(.vol_mute) } > FLASH
     .absolute_value 0x4800bda8 : { *(.absolute_value) } > FLASH
-    .round_down 0x4800bdb8 : { *(.round_down) *(.math_aux) } > FLASH
+    .round_down 0x4800bdb8 : { *(.round_down) *(.math_aux) *(.vol_start) } > FLASH
     .scale_power 0x4800bf08 : { *(.scale_power) *(.range_aux) } > FLASH
     .subtract_double 0x4800c048 : { *(.subtract_double) } > FLASH
     .add_double 0x4800c04e : { *(.add_double) *(.greater_impl) *(.pair_shifts) *(.subtract_impl) } > FLASH
@@ -315,7 +315,7 @@ SECTIONS {
     .complete_setup 0x2cbc : AT(ram_load+0x2cbc) { *(.complete_setup) } > CODE
     .uac1_in 0x2cf0 : AT(ram_load+0x2cf0) { *(.uac1_in) *(.reply) *(.put_value) *(.default_bands_body) } > CODE
     .transmit_a 0x2f68 : AT(ram_load+0x2f68) { *(.transmit_a) *(.record_filters) *(.record_start) *(.v_design) *(.v_coeff) } > CODE
-    .dre_state 0x33c8 : AT(ram_load+0x33c8) { *(.dre_state) } > CODE
+    .dre_state 0x33c8 : AT(ram_load+0x33c8) { *(.dre_state) *(.vol_state) } > CODE
     .uac2_entry 0x33d4 : AT(ram_load+0x33d4) { *(.uac2_entry) *(.uac2_out) } > CODE
     .uac2_in 0x3484 : AT(ram_load+0x3484) { *(.uac2_in) *(.stereo_body) *(.swap_body) } > CODE
     .transmit_b 0x3870 : AT(ram_load+0x3870) { *(.transmit_b) *(.apply_setting_impl) *(.body8_impl) *(.unpack_capture) *(.next_length) *(.fx_state) } > CODE
@@ -353,7 +353,7 @@ SECTIONS {
     .pad_irq 0x4cc8 : AT(ram_load+0x4cc8) { *(.pad_irq) } > CODE
     .pad_sleep 0x4d44 : AT(ram_load+0x4d44) { *(.pad_sleep) } > CODE
     .i2c_start 0x4d6c : AT(ram_load+0x4d6c) { *(.i2c_start) *(.bus_command) } > CODE
-    .i2c_read 0x4dc4 : AT(ram_load+0x4dc4) { *(.i2c_read) *(.unit_control) } > CODE
+    .i2c_read 0x4dc4 : AT(ram_load+0x4dc4) { *(.i2c_read) } > CODE
     .i2c_send 0x4e24 : AT(ram_load+0x4e24) { *(.i2c_send) } > CODE
     .i2c_receive 0x4e68 : AT(ram_load+0x4e68) { *(.i2c_receive) *(.input_check) } > CODE
     .i2c_stop 0x4eb4 : AT(ram_load+0x4eb4) { *(.i2c_stop) *(.feedback_stage) } > CODE
@@ -402,7 +402,7 @@ SECTIONS {
     .begin_play 0x645c : AT(ram_load+0x645c) { *(.begin_play) } > CODE
     .submit_packet 0x6544 : AT(ram_load+0x6544) { *(.submit_packet) } > CODE
     .capture_packet 0x6690 : AT(ram_load+0x6690) { *(.capture_packet) *(.refresh_body) *(.arm_playback) } > CODE
-    .receive7 0x67c8 : AT(ram_load+0x67c8) { *(.receive7) *(.play_helpers) } > CODE
+    .receive7 0x67c8 : AT(ram_load+0x67c8) { *(.receive7) *(.play_helpers) *(.vol_switch) } > CODE
     .receive5 0x6c68 : AT(ram_load+0x6c68) { *(.receive5) *(.vendor_request) } > CODE
     .standard_setup 0x6dd0 : AT(ram_load+0x6dd0) { *(.standard_setup) *(.service_body) *(.get_descriptor) *(.cfg_table) *(.enum_reply) *(.play_alt) *(.capture_alt) } > CODE
     .dispatch_setup 0x746c : AT(ram_load+0x746c) { *(.dispatch_setup) } > CODE

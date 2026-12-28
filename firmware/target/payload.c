@@ -7,6 +7,7 @@ extern void capture_level(int,int,int,u32);
 AT(volume_helper) static int attenuation(int value,int minimum,int maximum,u32 channel,int trim)
 {
     (void)channel;
+    if(dac_level || host_mute) return direct_code(trim);
     int adjusted=value+SIGNED_HALF(GP(0x16656))+SIGNED_HALF(GP(0x16018))+trim;
     if (adjusted>=maximum) adjusted=maximum;
     else if (adjusted<=minimum) adjusted=minimum;
@@ -84,9 +85,24 @@ AT(audio_payload) void audio_payload(u32 play,u32 format,u32 unused,u32 control,
 
 /* UAC1 checks the pending block before handling selectors 8 through 10.
    UAC2 gives selector 10 priority over a queued block. */
+AT(vol_mute) static void receive_mute(u32 high)
+{
+    u32 dst=high ? GP(0x1629c) : GP(0x16038);
+    if (BYTE(USB+24)==1) {
+        fifo_read(0,1,dst);
+        host_mute=!!BYTE(dst);
+        refresh_volume();
+    }
+}
 AT(data_dispatch) static void dispatch_data(u32 play,u32 format,u32 request,u32 ctrl,u32 high)
 {
     u32 selector=REG(play+20);
+    if (selector==12) {
+        receive_mute(high);
+        REG(play+20)=0;
+        if (BYTE(USB+18)&1) ep0_command(BYTE(USB+18)|0x40);
+        return;
+    }
     if ((selector>=1 && selector<=5) || selector==7 || (high && selector==10)) {
         audio_payload(play,format,request,ctrl,high,selector);
         return;

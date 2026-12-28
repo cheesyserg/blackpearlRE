@@ -7,7 +7,7 @@
 extern void capture_level(int,int,int,u32),schedule_gain(u32),send_block(u32,u32,u32);
 extern void default_bands(u32),eq_defaults(u32),eq_upload(u32,u32),design_band(u32,u32,u32,u32);
 extern int dispatch_event(u32),volume_code(int,int,int,u32,int);
-AT(set_levels) static void set_levels(u32 first,u32 last)
+AT(set_levels) void set_levels(u32 first,u32 last)
 {
     for(u32 ch=first;ch<=last;ch++)
         REG(GP(0x15414)+4*ch)=volume_code(FIELD(50+2*ch),FIELD(34),FIELD(36),ch,FIELD(194+2*ch));
@@ -75,6 +75,7 @@ AT(set_audio) void set_audio(u32 p)
         return;
     }
     case 3:
+        if(dac_level) return;
         HALF(CFG+10)=(HALF(p+4)+128)&~255u;
         set_levels(0,1);
         REG(CFG+4)=2;
@@ -173,7 +174,10 @@ AT(process_audio_report) u32 process_audio_report(u32 packet,u32 context)
             request_reset();
         }
         /* No raw device memory or flash transactions on this interface. */
-        if (command==33 && direction==GET) {
+        if (command==12 && direction==GET && REG(report+48)==0x3f4c4f56)
+            REG(report+52)=VOL_TAG;
+        if (command==34) volume_report(packet,report,direction);
+        else if (command==33 && direction==GET) {
             extern void key_report(u32,u32);
             key_report(packet,report);
         } else if (command==31 || command==32) fx_report(packet,report,direction);

@@ -6,8 +6,22 @@ async function tests(){
  const wait=async()=>{for(let i=0;busy&&i<500;i++)await sleep(20);assert(!busy,"Timeout")};
  try{
   const hid=!!navigator.hid;
+  const offline=$("bands").querySelector('input[type=range]');
+  offline.value=3;offline.dispatchEvent(new Event("input"));
   $("demo").click();await wait();
+  assert(draft[0].gain===768&&draftDirty,"keep offline draft on connect");
   assert($("level").textContent==="−18","demo level");
+  assert($("bands").children.length===10,"ten EQ columns");
+  const fader=$("bands").querySelector('input[type=range]');
+  fader.value=4.5;fader.dispatchEvent(new Event("input"));
+  assert(draft[0].gain===1152&&!$("saveEq").disabled,"EQ edit");
+  $("saveEq").click();await wait();
+  assert(peaks[0].gain===1152&&!draftDirty&&loaded,"EQ readback");
+  $("independent").click();$("apply").click();await wait();
+  assert(base.independent===1&&!$("dacLevel").disabled&&$("play").disabled,"independent");
+  $("up").click();$("apply").click();await wait();
+  assert(simulation.dacLevel===-49.5,"half dB step");
+  $("independent").click();$("apply").click();await wait();
   $("up").click();$("filters").children[3].click();$("led").click();
   assert(changes().length===3,"pending");
   $("discard").click();assert(!changes().length,"discard");
@@ -27,12 +41,17 @@ async function tests(){
   assert(encode("play",-3)[4]===253&&encode("right",-1.5)[5]===254&&encode("right",-1.5)[6]===128,"byte order");
   const dev=new EventTarget();
   let writes=0,fx=[0,0,100,0,100,0,0,60,100,70,16,1,100,6,0,0,0,0,0],profiles=[];
-  let slots=[],commits=[];
+  let slots=[],commits=[],levels=[0,100];
   const store={2:[0,250],3:[0,244],17:[2],24:[1],25:[1],29:[0],12:[48,46,53]};
   Object.assign(dev,{collections:[{outputReports:[{reportId:75}]}],async open(){dev.opened=true},async close(){dev.opened=false},
   async sendReport(id,msg){
    assert(id===75&&msg.length===63,"report format");
-   if(msg[1]===31||msg[1]===32){
+   if(msg[1]===34){
+    assert(new DataView(msg.buffer).getUint32(47,true)===volumeTag,"volume tag");
+    if(msg[0]===1){levels[msg[4]]=msg[3];return}
+    msg[3]=levels[msg[4]];
+    new DataView(msg.buffer).setUint32(51,volumeTag,true);
+   }else if(msg[1]===31||msg[1]===32){
     const i=msg[4];
     if(msg[0]===1){
      if(msg[1]===31){
@@ -61,6 +80,7 @@ async function tests(){
   Object.defineProperty(navigator,"hid",{value:{requestDevice:async()=>[dev]}});
   window.confirm=()=>true;
   $("connect").click();await wait();
+  assert($("independent").disabled,"legacy independent disabled");
   assert(base.play===-12&&writes===0,"connect "+$("message").textContent);
   $("led").click();$("up").click();$("apply").click();await wait();
   assert(writes===2&&base.play===-11&&base.led===0&&!changes().length,"readback");
@@ -119,6 +139,13 @@ async function tests(){
   assert(profileName==="high.vdc"&&peaks.length===5,"preserved extended");
   $("bypass").click();$("apply").click();await wait();
   assert(base.bypass===1&&$("tube").disabled&&$("ddc").disabled,"bypass");
+  store[12].push(0,0,0,0,86,79,76,1);
+  $("refresh").click();await wait();
+  assert(!$("independent").disabled&&base.dacLevel===-50,"volume capability");
+  $("independent").click();$("apply").click();await wait();
+  assert(levels[0]===1&&$("play").disabled&&!$("dacLevel").disabled,"volume handshake");
+  $("down").click();$("apply").click();await wait();
+  assert(levels[1]===101&&base.dacLevel===-50.5,"hardware level verification");
   $("connect").click();assert(!device,"close");
   document.title="PASS demo + HID simulation + codec. Native WebHID "+hid;
  }catch(e){document.title="FAIL "+e.message}

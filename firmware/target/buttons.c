@@ -32,6 +32,7 @@ AT(button_press) void button_press(u32 key)
 }
 AT(step_level) static void step_level(int direction,int repeat)
 {
+    if(dac_level) { volume_step(direction); return; }
     /* Limit the shared offset using the louder host channel. Keep both
        USB levels independent when applying the offset and channel trims. */
     int left=FIELD(0x32),right=FIELD(0x34),delta=(int16_t)HALF(SETTING+10);

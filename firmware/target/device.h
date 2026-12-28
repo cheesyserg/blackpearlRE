@@ -10,6 +10,16 @@ void apply_setting(u32);
 void usb_address(u32);
 void select_endpoint(u32);
 
+/* Zero follows the host. 1..121 select 0..120 half-dB attenuation steps. */
+extern volatile u8 dac_level, host_mute;
+void volume_report(u32 packet,u32 report,u32 direction);
+void volume_step(int direction);
+void refresh_volume(void);
+int direct_code(int trim);
+void set_levels(u32 first,u32 last);
+int volume_code(int,int,int,u32,int);
+#define VOL_TAG 0x014c4f56u
+
 /* The input ring holds one expanded 32-bit word per channel sample. */
 u32 is_silence(u32 data, u32 bytes, u32 mode);
 void convert_payload(u32 data, u32 bits, u32 words);

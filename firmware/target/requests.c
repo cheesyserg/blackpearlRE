@@ -18,6 +18,7 @@ AT(complete_setup) static void complete_setup(u32 selector,u32 flags)
 AT(unit_control) static u32 unit_control(const Setup *s)
 {
     u32 unit=s->index>>8, channel=s->value&255;
+    if (unit==10 && s->value==0x100 && s->length==1) return 12;
     if ((s->value>>8)!=2) return 0;
     if (unit==14) return 4;
     if (unit==10 && channel==1) return 3;
@@ -59,7 +60,7 @@ AT(uac2_out) static void uac2_out(u32 ctx,const Setup *s)
         switch (s->index>>8) {
         case 1: next=1; break;
         case 27: next=2; break;
-        case 10: next=(s->value&255)==2 ? 7 : 3; break;
+        case 10: next=unit_control(s); break;
         case 14: next=control==2 ? 4 : 6; break;
         case 35: next=5; break;
         }
@@ -98,7 +99,7 @@ AT(uac1_in) static void uac1_in(u32 ctx,const Setup *s)
                 size=3;
             }
         } else if (recipient==1 && (unit==10 || unit==14)) {
-            if (control==1) size=1;
+            if (control==1) { size=1; if(unit==10) value=host_mute; }
             if (control==2) {
                 value=HALF(FORMAT+(unit==14 ? 0x30 : s->value==0x201 ? 0x32 : 0x34));
                 size=2;
@@ -148,7 +149,7 @@ AT(uac2_in) static void uac2_in(u32 ctx,const Setup *s)
         case 4:
         case 30: number=0x302; size=2; break;
         case 10:
-            if (value==0x100) size=1;
+            if (value==0x100) { number=host_mute; size=1; }
             if (value==0x201 || value==0x202) {
                 number=HALF(FORMAT+(value==0x201 ? 0x32 : 0x34));
                 size=2;

@@ -99,3 +99,22 @@ Pure bypass does not affect identity. Only one mode is attached at a
 time. rate_test.py checks all transitions and partial EP0 descriptor
 reads. Verify Windows endpoint separation and independent remembered
 formats on hardware. Windows can select a new default output or volume.
+
+
+## Independent volume in v15
+
+All offsets below include the report ID at byte 0. In command 12 GET,
+send VOL? at byte 48. Firmware returns VOL and version byte 1 at byte 52.
+Only after this handshake, use command 34 with VOL and version byte 1
+at byte 48. A GET echoes the version tag at byte 52. Byte 5 selects
+mode (0) or attenuation (1). Byte 4 carries the value. Mode 0 links
+USB levels and mode 1 selects independent output. Attenuation is an
+unsigned count of half-dB steps from 0 to 120. Code 120 selects 0xff
+on the CS43131. A level write while linked is ignored, as is an offset
+write through legacy command 3 while independent.
+
+The 52-byte settings record reuses the previously zero DDC mirror
+at values[5]. The two PEQ records continue to own actual DDC selection.
+Zero restores linked mode. 81 through 121 restore independent mode
+at 80 through 120 attenuation steps. Earlier firmware may reject
+independent snapshots. Revert to Linked and apply before downgrading.

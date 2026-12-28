@@ -139,6 +139,11 @@ def test():
             m.emu_start(address(i),0x9800,count=30000)
             assert m.reg_read(UC_RISCV_REG_PC)==0x9800
         a,b=[item[1] for item in pair]
+        if i==0x12d1c and values.get(0x120100)==0x01000121 and values[0x120104]==0xa00:
+            # A zero-length mute setup used to arm a left-volume transfer.
+            # v15 accepts a one-byte mute and leaves malformed setups idle.
+            assert a[0]==(gp+0x1547c,4,3) and not get(pair[1][0],gp+0x1547c)
+            a=a[1:]
         if i==0xfa3c and not values[gp+0x15428]:
             # GPIO15 is briefly configured then restored after ADC setup.
             k=next(j for j,x in enumerate(b) if x[0]==0x2011003c)

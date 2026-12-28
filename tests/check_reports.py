@@ -33,7 +33,8 @@ def send(data):
         assert ('0x1753c',packet,report,64) in log
     return list(m.mem_read(report+1,63))
 # Exercise actual VDC parsing, capability negotiation and transfer.
-assert send(cases[0][3])[43:47]==[68,83,80,7]
+version=send(cases[0][3])
+assert version[43:47]==[68,83,80,7] and version[51:55]==[86,79,76,1]
 from unicorn import UC_HOOK_CODE
 put(m,0x20090008,32)
 put(m,gp+0x15f4c,1)
@@ -108,6 +109,8 @@ reboot()
 assert send(query)[7]==1 and bytes(send(reads[0])[7:15])==b"test.vdc"
 results=[]
 for name,value,write,read in cases:
+    if name=='play' and value==-60:
+        send(next(w for k,v,w,r in cases if k=='independent' and v==0))
     if write: send(write)
     results.append([name,value,send(read)])
 print(js("""
@@ -130,7 +133,7 @@ def value(data):
     return int.from_bytes(bytes(send(data)[7:9]),'little')
 def cold_start():
     image=(root.parent/'firmware/target/black-pearl-hybrid.bin').read_bytes()
-    for pc,n in ((0x33c8,6),(0x3ce8,0x144)):
+    for pc,n in ((0x33c8,8),(0x3ce8,0x144)):
         m.mem_write(pc,image[0xf948+pc:0xf948+pc+n])
     put(m,gp+0x15f64+80,6<<16)
     m.reg_write(UC_RISCV_REG_RA,0x9800)
@@ -172,4 +175,28 @@ m.mem_write(0x4803d000,bytes(4))
 cold_start()
 assert send(dre_read)[3:6]==[1,1,0] and value(controls[18][1])==2
 assert writes==[0x3c000,0x3d000]
+mode_on,mode_off,get_mode,level,get_level=js("""
+console.log(JSON.stringify([[...encode("independent",1)],[...encode("independent",0)],
+ [...encode("independent")],[...encode("dacLevel",-24.5)],[...encode("dacLevel")]]))
+""")
+send(mode_on)
+send(level)
+assert send(get_level)[3]==49 and send(get_mode)[3]==1
+send(saves[1])
+send(mode_off)
+assert send(get_mode)[3]==0
+cold_start()
+assert send(get_mode)[3]==1 and send(get_level)[3]==80
+level[3]=115
+send(level)
+send(saves[1])
+send(mode_off)
+cold_start()
+assert send(get_mode)[3]==1 and send(get_level)[3]==115
+send(mode_off)
+send(saves[1])
+send(mode_on)
+cold_start()
+assert send(get_mode)[3]==0
+print("PASS independent level, startup cap, quiet restore and return to linked volume")
 print("PASS DSP and DRE cold start, independent PEQ, USB mode, duplicate save suppression and fallback")

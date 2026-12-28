@@ -22,7 +22,7 @@ rv32:
 BOOTFLAGS = -march=rv32imafc_zicsr_zifencei -mabi=ilp32 -Os -ffreestanding -fno-builtin -fno-pic -fno-stack-protector -msmall-data-limit=0 -mno-relax
 TARGET_SRC = target/viper.c  target/effects.c target/dre.c target/sram.c target/registers.S target/constants.c \
              target/audio_reports.c target/capture_gain.c target/storage.c target/resampler.c \
-             target/panel.c target/input_eq.c target/presets.c target/buttons.c \
+             target/panel.c target/input_eq.c target/presets.c target/buttons.c target/volume.c \
              target/start.S target/vectors.S target/exponents.c target/mathlib.c \
              target/sensing.c target/coefficients.c target/arithmetic.c target/clocks.c \
              target/timers.c target/power.c target/services.c target/playback.c \

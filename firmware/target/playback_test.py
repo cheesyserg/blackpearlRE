@@ -2,7 +2,7 @@
 import re
 import struct
 import unittest
-from unicorn import UC_HOOK_MEM_READ
+from unicorn import UC_HOOK_MEM_READ, UC_HOOK_CODE
 from unicorn.riscv_const import (UC_RISCV_REG_A0, UC_RISCV_REG_RA,
                                 UC_RISCV_REG_SP, UC_RISCV_REG_PC)
 from emulate import target, player, gp, fmt, stream, buf, put, get
@@ -147,6 +147,73 @@ class Playback(unittest.TestCase):
                     self.assertEqual(get(m,0x20020008),buf+cursor)
                     if start+len(raw)>END:
                         self.assertEqual(m.mem_read(buf,cursor),expected[-cursor:])
+
+    def test_independent_dac_volume(self):
+        m = self.m
+        p, ops, ctrl = 0x122000, gp-0x578, gp+0x153f0
+        m.mem_write(fmt+34, struct.pack('<hh',-15360,0))
+        m.mem_write(fmt+50, struct.pack('<hh',-7680,-1024))
+        m.mem_write(fmt+180, struct.pack('<h',-6400))
+        m.mem_write(fmt+194, struct.pack('<hh',-128,-384))
+        def report(sub, value, tag=0x014c4f56):
+            put(m, p+4, value | sub<<8)
+            put(m, p+48, tag)
+            self.call('volume_report', 0, p, 1)
+        def levels():
+            return get(m,ctrl+36),get(m,ctrl+40)
+        report(0,1,0)
+        report(1,4)
+        self.assertEqual(levels(),(0,0))
+        report(0,1)
+        self.assertEqual(levels(),(111,113))  # -55 dB plus trim
+        report(1,80)
+        report(1,121)
+        self.assertEqual(levels(),(81,83))
+        for version in (1,2):
+            for value, payload in [(0x201,0xf000),(0x202,0xfd00),(0x100,1),(0x100,0)]:
+                n = 1 if value==0x100 else 2
+                m.mem_write(p+32, struct.pack('<BBHHH',0x21,1,value,0xa00,n))
+                self.call('class_v'+str(version),p,p+32)
+                put(m,USB+24,n)
+                put(m,USB+32,payload)
+                self.call('control_a' if version==1 else 'control_b',stream,fmt,p,ctrl)
+                self.assertEqual(levels(),(255,255) if payload==1 else (81,83))
+                self.assertEqual(get(m,stream+20),0)
+        self.assertEqual(m.mem_read(fmt+50,4),struct.pack('<HH',0xf000,0xfd00))
+        key = gp+0x15e64
+        put(m,key+4,43)
+        self.call('button_release',key)
+        self.assertEqual(levels(),(80,82))
+        put(m,key+4,44)
+        put(m,gp-0x734,9)
+        self.call('button_repeat',key)
+        self.assertEqual(levels(),(81,83))
+        # Follow check_play through both real codec callbacks to the bus.
+        writes=[]
+        def i2c(m,pc,size,data):
+            writes.append(tuple(m.reg_read(UC_RISCV_REG_A0+i) for i in range(3)))
+            m.reg_write(UC_RISCV_REG_A0,0)
+        pc=SYMBOL['dac_write']
+        put(m,pc,0x8067)
+        m.hook_add(UC_HOOK_CODE,i2c,begin=pc,end=pc)
+        put(m,ops+4,1)
+        put(m,ops+24,SYMBOL['set_pcm_gain'])
+        put(m,ops+28,SYMBOL['set_dsd_gain'])
+        put(m,stream,1)
+        for mode, reg in [(0,0x90001),(1,0x70000),(2,0x70000)]:
+            put(m,stream+44,mode)
+            report(1,80)
+            writes.clear()
+            self.call('check_play',stream,ctrl,ops)
+            self.assertEqual(writes,[(chip,reg+side,gain) for chip,gain in
+                                     [(0x31,81),(0x33,83)] for side in (0,1)])
+        report(1,120)
+        self.assertEqual(levels(),(255,255))
+        report(1,80)
+        report(0,0)
+        self.assertEqual(levels(),(107,83))
+        report(1,0)
+        self.assertEqual(levels(),(107,83))
 
     def test_volume_bounds(self):
         m = self.m

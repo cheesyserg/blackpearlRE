@@ -6,7 +6,21 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 **Hardware compatibility** — This build targets the Black Pearl 0.5 hardware studied here. A matching USB ID alone does not establish compatibility. Keep a working recovery method and a copy of your original firmware before flashing. A full reflash can erase saved settings.
 
-## v14 audio test build
+## v15 independent volume test build
+
+Use the matching local [controller](docs/index.html) in Chrome or Edge. The hosted controller may be an earlier release. With headphones disconnected and playback paused, select **Volume → Independent volume → Apply changes**. Confirm the level before resuming playback. Linked volume is the default.
+
+In Independent mode the DAC buttons and controller adjust both CS43131s in 0.5 dB steps. USB channel volume commands update the stored host levels for relinking. The DAC ignores those levels while Independent is on. Audio already scaled by a player or OS mixer stays scaled. The device keeps the channel trims and DSP headroom. Explicit USB master mute requests are handled, though the descriptors only advertise channel volume. Use the DAC buttons for level control.
+
+The initial independent level is −50 dB or the quieter linked channel before trims, whichever is lower. The bottom step selects the codec's 0xff attenuation code. Returning to Linked can lower the playback offset to avoid a level jump. Read settings to see changes made with the buttons.
+
+Applying independent settings saves the mode and current level in the existing DSP snapshot. The startup level is limited to −40 dB or quieter. Buttons alone do not write flash. A later DSP save also snapshots the live level. A full reflash can erase settings.
+
+### Editing a preset
+
+The EQ tab previews peaking filters before headroom and effects. Adjust frequency, gain and Q in each column or import a VDC file. **Auto** estimates the required headroom. **Save PEQ** and **Import VDC** use the same saved profile for the current mode. Disable **Use preset** and apply before replacing it. After saving, enable **Use preset** and apply to hear the correction. **Export EQ** creates a local text file. **Revert EQ** restores the saved bands.
+
+## v14 audio fixes
 
 This branch corrects 24-bit PCM padding, raw DSD conversion, silence detection and stereo volume changes from the hardware buttons. The controller, saved settings format and USB rate limits are unchanged. The [v13 release](https://github.com/cheesyserg/blackpearlRE/releases/tag/v13) remains available for rollback.
 
@@ -14,7 +28,7 @@ For a playback check, start at low volume. Play 24-bit PCM, pause through a few 
 
 ## Recovery and button diagnostics
 
-Connect with no buttons pressed for normal playback. To start recovery on v13 or v14, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
+Connect with no buttons pressed for normal playback. To start recovery on v13 through v15, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
 
 This shortcut runs after board and button initialization, before loading DSP settings. It requires working startup code and USB hardware. It cannot restore a damaged bootloader.
 
@@ -30,8 +44,6 @@ Open [Pearl Control](https://cheesyserg.github.io/blackpearlRE/) in desktop Chro
 4. After changing playback modes, select the new output in Windows and check its volume before putting on headphones. Reconnect in Pearl Control to read the new mode.
 
 The controller communicates directly with the DAC. VDC conversion runs in the browser. The page has no analytics, remote scripts or upload service. It cannot install firmware.
-
-![Pearl Control in demo mode showing playback level, channel trim and filter selection](controller/preview.png)
 
 ## Playback modes
 
@@ -66,6 +78,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
+| `Black-Pearl-0.5-v15-volume.bin` | `0232c24b1eb252873ce7b8b45845746b314c7c24ad20e5add5e13cbe0e42db53` |
 | `Black-Pearl-0.5-v14-audio.bin` | `8e37699076290673878167337d69522e4fd150dff2f4aa86c6577ea89a6ce183` |
 | `Black-Pearl-0.5-v13-recovery.bin` | `7bf39ef9b4991fbc29780f713ed25abf09aeac469cf3adcd47df198756e8c64e` |
 | `Black-Pearl-0.5-DSP-v8.bin` | `6af6da0bb769b6c07ef15099ea20e2f38d0f7b70bb9603c8b2327478fa0972c1` |

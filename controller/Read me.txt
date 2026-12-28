@@ -7,15 +7,15 @@ driver installation, or internet access. It does not flash firmware.
 1. Try demo lets you explore the controls without a device.
 2. Plug in the TRN Black Pearl. Close other DAC utilities.
 3. Select Connect DAC and choose the Black Pearl HID device.
-4. Check the displayed settings. Lower Windows volume before making changes.
+4. Pause playback and disconnect headphones before applying volume changes.
 5. Edit a value, select Apply changes, then check the confirmation.
    Read settings reloads the current values from the dongle.
 
 The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
-string alone cannot distinguish builds. The DSP v8 test build has SHA-256
+string alone cannot distinguish builds. The v15 test build has SHA-256
 
-6af6da0bb769b6c07ef15099ea20e2f38d0f7b70bb9603c8b2327478fa0972c1
+0232c24b1eb252873ce7b8b45845746b314c7c24ad20e5add5e13cbe0e42db53
 
 DRE is experimental. Older firmware leaves it disabled. Start with
 headphones unplugged and volume low. Select On or Off, apply, play PCM,
@@ -25,7 +25,15 @@ Selections are retried on PCM starts. DSD mode defers changes.
 Choose Stock to restore both original bits. Apply Stock to clear a saved override.
 Unplugging no longer clears the choice.
 
-The dB controls are offsets in addition to system volume. This app only
+In Volume, enable Independent volume and apply. The DAC starts at -50 dB
+or quieter. The buttons and hardware slider set both converters directly
+in 0.5 dB steps. Software mixers can still scale the audio. Do not rely on
+the host volume slider to limit output. Check the level before listening.
+Read settings updates the display after button presses. Applying DSP
+settings saves the mode and current level, capped at -40 dB on startup.
+Physical button presses alone do not save to flash.
+
+In Linked mode playback offset is added to host volume. This app only
 offers attenuation through 0 dB. Values between steps or outside the slider
 range are displayed and preserved until edited. PCM filters are numbered
 as in the firmware. Advanced output profiles are register settings with
@@ -45,9 +53,16 @@ window. Browser and operating system HID support for the physical dongle
 has not been verified. Use the demo if the device is unavailable.
 
 
-Playback DSP v8
+Equalizer
 
-Use the matching v8 controller. Start with low volume. Pause all audio
+Use the faders or numeric inputs to edit a preset. Auto estimates headroom.
+Save PEQ and Import VDC share one preset slot per bank. Turn Use preset
+off and apply before replacing a preset. Turn it on and apply to listen.
+The blue line previews the filters before attenuation and other effects.
+
+Playback DSP
+
+Use the matching v15 controller. Start with low volume. Pause all audio
 before applying changes. UAC2 playback modes
 
 Bypass effects off       96 kHz   6 active PEQ bands and effects
@@ -73,11 +88,11 @@ Use 9 dB DSP attenuation as a starting point before enabling bass.
 Natural Bass has an adjustable cutoff. Subwoofer uses fixed filters.
 Bass fades in over a second. AnalogX mutes for a quarter second on reset.
 
-Pause playback and lower volume. Choose Convert DDC to PEQ. Use a
+Pause playback and lower volume. Choose Import VDC. Use a
 text .vdc with matching SR_44100 and SR_48000 banks and up to ten
 peaking filters. Review the translation and confirm. Allow enough
-DDC headroom for boosts. Enable DDC and apply. Turning it off restores
-the original preset in Standard or Effects and flat playback in Extended. To replace an import, turn DDC off and apply first.
+Saved headroom for boosts. Enable Use preset and apply. Turning it off restores
+the original preset in Standard or Effects and flat playback in Extended. To replace an import, turn Use preset off and apply first.
 The DAC saves translated settings, filename (56 UTF-8 bytes maximum)
 and selection. Reconnect and read settings to confirm. The DAC never
 receives the source file. A firmware reflash may clear the record.
