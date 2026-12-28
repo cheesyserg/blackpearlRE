@@ -152,7 +152,9 @@ async function tests(){
   $("bypass").click();$("apply").click();await wait();
   assert(base.bypass===1&&$("tube").disabled&&$("ddc").disabled,"bypass");
   store[12].push(0,0,0,0,86,79,76,1);
+  store[12].splice(20,4,80,69,81,1);
   $("refresh").click();await wait();
+  assert(hasShelves&&$("version").textContent.includes("Shelf EQ"),"shelf capability");
   assert(!$("independent").disabled&&base.dacLevel===-50,"volume capability");
   $("independent").click();$("apply").click();await wait();
   assert(levels[0]===1&&$("play").disabled&&!$("dacLevel").disabled,"volume handshake");
