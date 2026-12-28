@@ -1,0 +1,101 @@
+# Black Pearl DSP v8
+
+Based on [AndroidAudioMods/ViPERFX_RE](https://github.com/AndroidAudioMods/ViPERFX_RE/tree/eb65772bb01ef9040f8be034bd9315460f31394c/src/viper)
+at eb65772bb01ef9040f8be034bd9315460f31394c. Credit to the ViPERFX_RE authors.
+See the upstream module/LICENSE included as VIPER-MODULE-LICENSE. The upstream
+project is a reverse-engineered implementation. This is an independently
+compiled embedded adaptation of the algorithms, not an Android driver.
+
+The firmware uses Natural Bass and Subwoofer, all three AnalogX models,
+and Differential Surround through 96 kHz PCM. Removed Pure Bass+.
+The native float32 comparison against upstream covers the four PCM rates.
+Run bash tests/compare-viper.sh in the full source tree. Cases 0 and 2
+use the upstream bass enum. The device enum is 0 and 1 respectively.
+
+## USB modes
+
+Option 18 uses one write to switch both controls and reattach USB once.
+UAC2 playback and active PEQ limits apply for the whole selected mode.
+
+| Value | Mode | Maximum | Active bands |
+| --- | --- | --- | --- |
+| 0 | Effects | 96 kHz | 6 |
+| 1 | Bypass effects (factory default) | 192 kHz | 10 |
+| 2 | Bypass effects with extended rates | 384 kHz | 5 |
+
+The USB clock range and SET_CUR use the same limit. A switch that
+excludes the current rate selects 48 kHz until the next host request.
+UAC1 remains limited to 96 kHz. Capture is independent. Pure bypass
+skips DSP without changing the rate list. Native and imported PEQ both
+skip identity sections and stop at the mode limit in preset order.
+Standard and Effects share a ten-band preset. Extended reads its own
+five-band record. An empty or disabled Extended slot plays flat. Both
+slots use the v5 record layout. Mode changes read flash without saving.
+Run target/rate_test.py and target/effects_test.py against the sealed
+image. These tests do not measure real-time performance.
+
+## Imported PEQ
+
+The browser translates VDC peaking sections analytically with the
+[DDCToolbox importer](https://github.com/timschneeb/DDCToolbox/blob/828a4ee8f93496b40ffe8023da4aab268659ba8d/src/utils/VdcImporter.h)
+and [bandwidth convention](https://github.com/timschneeb/DDCToolbox/blob/828a4ee8f93496b40ffe8023da4aab268659ba8d/src/model/Biquad.cpp)
+as references. It solves for the center directly, checks center and gain
+across both banks and takes Q at 48 kHz. The single fixed Q can yield a
+different response near Nyquist. Supported peaks span 20 to 20000 Hz,
+Q 26/256 to 30 and gain +/-18 dB. No shelves or arbitrary biquads.
+Estimated headroom samples the partial cascade at 2049 frequencies
+for each rate. Allow margin for transients. Native PEQ handles attenuation
+and filtering before any optional effects. Unity sections are skipped.
+Run node tests/ddc_response.js and python tests/check_reports.py.
+
+HID DSP tag version 7. Command 31 selects an option at byte 5 with a
+16-bit value at byte 8 including the report ID. Byte 6 reports whether
+a profile is present. Command 32 transfers four 32-byte chunks at byte 8.
+Use index 0 through 3 in order and send index 4 to commit while disabled.
+Read back indices 0 through 3 to verify. The 128-byte record contains
+56 bytes for the UTF-8 filename, ten native little-endian Hz, Q8.8 Q,
+signed Q8.8 dB triples, then count, enabled, headroom and filename length
+at offsets 116 through 119. The device sets magic and a 32-bit FNV-1a
+check. Boot ignores invalid records. The two records use separate sectors at offsets 0x3a000 and 0x3b000
+in erased factory padding. Flash behavior still needs hardware confirmation.
+Losing power during erase or programming may lose the preset being written.
+Changing selection or headroom writes the record again. Avoid rapid saves.
+
+## Memory
+
+The NOLOAD section at 0x128000 uses 8236 bytes including 256 for the saved
+and staged records. This frees 1344 bytes compared with v4. The 256 KiB
+image and CPU extent are unchanged. The existing mixed-permission linker
+warning remains for relocated SRAM. Test real-time deadlines on hardware.
+
+## Persistent DSP settings in v7
+
+Pearl Control verifies live changes and uses command 31 index 19 to
+save a snapshot before a potential USB reconnect. The low two bits of
+the 16-bit receipt specify the next startup mode. The upper bits are a
+nonzero transaction number. GET returns the receipt after verified
+programming or an unchanged save, and zero on a failed save.
+
+Two 52-byte records alternate between erased sectors at offsets 0x3c000
+and 0x3d000. Startup checks version, ranges and FNV-1a checksum and uses
+the newest valid sequence. With no valid record, factory defaults apply.
+DRE stores the requested selection only. The hardware checks run again
+at PCM initialization. The two PEQ records still own their enable flags
+and headroom. The snapshot stores separate fallback headroom values for
+empty slots. Saving a new startup mode does not rewrite either PEQ slot.
+
+Flash operation and power loss behavior are simulated in tests/check_reports.py.
+Verify on the physical DAC before relying on saved settings. A full
+firmware reflash may erase all records.
+
+## USB identity in v8
+
+The firmware prepares the two SRAM string descriptors before initial
+USB attachment and while detached on a rate policy change. The base
+14-character factory serial gets one fixed suffix (D, S or X) for
+Black Pearl DSP, Black Pearl Standard or Black Pearl Extended. IDs
+3302:43e8 and the v7 HID tag and storage format remain unchanged.
+Pure bypass does not affect identity. Only one mode is attached at a
+time. rate_test.py checks all transitions and partial EP0 descriptor
+reads. Verify Windows endpoint separation and independent remembered
+formats on hardware. Windows can select a new default output or volume.

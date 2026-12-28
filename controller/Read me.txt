@@ -1,0 +1,109 @@
+Pearl Control for Windows
+
+Extract the zip, then double-click Start.cmd or open Pearl Control.html in
+Microsoft Edge or Google Chrome. The app runs locally without a server,
+driver installation, or internet access. It does not flash firmware.
+
+1. Try demo lets you explore the controls without a device.
+2. Plug in the TRN Black Pearl. Close other DAC utilities.
+3. Select Connect DAC and choose the Black Pearl HID device.
+4. Check the displayed settings. Lower Windows volume before making changes.
+5. Edit a value, select Apply changes, then check the confirmation.
+   Read settings reloads the current values from the dongle.
+
+The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
+The app checks the firmware version before enabling edits. The version
+string alone cannot distinguish builds. The DSP v8 test build has SHA-256
+
+6af6da0bb769b6c07ef15099ea20e2f38d0f7b70bb9603c8b2327478fa0972c1
+
+DRE is experimental. Older firmware leaves it disabled. Start with
+headphones unplugged and volume low. Select On or Off, apply, play PCM,
+then click Read settings. Check both DAC results. A match verifies the
+candidate register value only. The analog effect is unconfirmed.
+Selections are retried on PCM starts. DSD mode defers changes.
+Choose Stock to restore both original bits. Apply Stock to clear a saved override.
+Unplugging no longer clears the choice.
+
+The dB controls are offsets in addition to system volume. This app only
+offers attenuation through 0 dB. Values between steps or outside the slider
+range are displayed and preserved until edited. PCM filters are numbered
+as in the firmware. Advanced output profiles are register settings with
+unverified hardware effects. Disconnect headphones before switching them.
+
+Changes are sent one at a time and checked by reading the same setting.
+Use the matching controller and press Apply changes. DRE, playback mode,
+both bypass controls, input attenuation and all effect parameters are
+saved together after live readback. Saving a PEQ profile or its selection
+and headroom separately
+writes flash. Keep USB connected until verification completes. If a transfer
+fails, earlier changes may have taken effect. Reconnect to check them.
+
+If the device is missing or no reply arrives, check the USB data cable,
+close other control programs, reconnect and use a normal Edge or Chrome
+window. Browser and operating system HID support for the physical dongle
+has not been verified. Use the demo if the device is unavailable.
+
+
+Playback DSP v8
+
+Use the matching v8 controller. Start with low volume. Pause all audio
+before applying changes. UAC2 playback modes
+
+Bypass effects off       96 kHz   6 active PEQ bands and effects
+Bypass effects on       192 kHz  10 active PEQ bands (factory default)
+Bypass effects on with Extended sample rate mode
+                        384 kHz   5 active PEQ bands
+
+The cap applies at every rate in the selected mode. The first active
+bands in preset order play. Flat bands do not count. The full preset
+is retained. Standard and Effects share a ten-band slot. Extended has
+its own five-band slot in flash. Switching between them reads the saved
+profile without rewriting it. Extended starts flat until you import and
+enable a profile in that mode. If the file contains more than five active
+bands, choose which ones to keep. Power-up restores the last saved playback
+mode and its matching preset. See Translated PEQ bands for details.
+Changing modes reconnects USB. Pause playback before applying.
+UAC1 advertises at most 96 kHz in both modes. Switching modes briefly
+disconnects USB. Leave the cable connected, then use Connect DAC to
+check the mode and reselect your output if needed. Pure bypass disables
+software correction as well. It retains the selected USB rate policy.
+
+Use 9 dB DSP attenuation as a starting point before enabling bass.
+Natural Bass has an adjustable cutoff. Subwoofer uses fixed filters.
+Bass fades in over a second. AnalogX mutes for a quarter second on reset.
+
+Pause playback and lower volume. Choose Convert DDC to PEQ. Use a
+text .vdc with matching SR_44100 and SR_48000 banks and up to ten
+peaking filters. Review the translation and confirm. Allow enough
+DDC headroom for boosts. Enable DDC and apply. Turning it off restores
+the original preset in Standard or Effects and flat playback in Extended. To replace an import, turn DDC off and apply first.
+The DAC saves translated settings, filename (56 UTF-8 bytes maximum)
+and selection. Reconnect and read settings to confirm. The DAC never
+receives the source file. A firmware reflash may clear the record.
+
+Use Flat.vdc to test transfer. Fixed Q can change treble response across
+rates. Test low rates first. 384 kHz with many active bands may still
+overrun. Stop playback if audio crackles or changes pitch. Pure bypass
+skips all software correction and can be louder.
+
+Windows playback devices
+
+Each mode presents a separate USB serial and product name. The aim is
+for Windows to remember its format separately. After each mode change
+wait for Windows to finish setting up the device. Click Connect DAC
+and choose the new name. Windows may change the selected output or
+volume. Check both before connecting headphones.
+
+Black Pearl DSP          Effects enabled     up to 96 kHz
+Black Pearl Standard     Effects bypassed    up to 192 kHz
+Black Pearl Extended     Extended mode       up to 384 kHz
+
+Only the current mode appears as a connected device. Pure bypass keeps
+the selected USB identity. The firmware retains the v7 HID protocol
+and settings layout. A full flash may erase settings.
+
+Test by selecting 96 kHz for DSP and 192 kHz for Standard. Switch back
+to DSP and check that Windows remembered 96 kHz. Then repeat with
+Extended. If sound stops, select the active output in Windows Sound,
+set it to 48 or 96 kHz and reopen your audio apps.

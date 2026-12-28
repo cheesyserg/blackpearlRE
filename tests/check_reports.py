@@ -1,0 +1,175 @@
+"""Exercise the web app's actual JavaScript codec against the compiled RV32 service."""
+import json,sys,subprocess
+from pathlib import Path
+root=Path(__file__).resolve().parent
+sys.path.insert(0,str(root.parent/'firmware'/'target'))
+from peripheral_test import fixture,address,put,gp,UC_RISCV_REG_SP,UC_RISCV_REG_RA,UC_RISCV_REG_A0,UC_RISCV_REG_A1,UC_RISCV_REG_PC
+codec=(root.parent/'docs/index.html').read_text(encoding='utf8').split('<script>')[1].split('let device=')[0]
+def js(code,values=None):
+    return json.loads(subprocess.check_output(['node','-e',codec+code],input=json.dumps(values).encode()))
+cases=js("""
+let cases=[["version","0.5",null,[...encode("version")]]];
+for(const k of Object.keys(fields)){
+ const [,lo,hi,step]=fields[k];
+ for(let v=lo;v<=hi;v+=step)cases.push([k,v,[...encode(k,v)],[...encode(k)]]);
+}
+console.log(JSON.stringify(cases))
+""")
+m,log=fixture(False,True,True)
+for pc in (0x81dc,0x81fc,0x533c): put(m,pc,0x8067)
+put(m,gp-0x568,0)
+packet,ctx,report=0x120000,0x121000,0x122000
+put(m,gp+0x15f86,0x8800)
+def send(data):
+    m.mem_write(report,bytes([0x4b]+data))
+    put(m,ctx,2)
+    put(m,ctx+4,report)
+    for r,v in ((UC_RISCV_REG_A0,packet),(UC_RISCV_REG_A1,ctx),(UC_RISCV_REG_SP,0x140000),(UC_RISCV_REG_RA,0x9800)):
+        m.reg_write(r,v)
+    log.clear()
+    m.emu_start(address(0x17ea8),0x9800,count=8000000)
+    assert m.reg_read(UC_RISCV_REG_PC)==0x9800
+    if data[0]==128:
+        assert ('0x1753c',packet,report,64) in log
+    return list(m.mem_read(report+1,63))
+# Exercise actual VDC parsing, capability negotiation and transfer.
+assert send(cases[0][3])[43:47]==[68,83,80,7]
+from unicorn import UC_HOOK_CODE
+put(m,0x20090008,32)
+put(m,gp+0x15f4c,1)
+writes=[]
+def program(m,pc,size,arg):
+    off,src,n=[m.reg_read(UC_RISCV_REG_A0+i) for i in range(3)]
+    off=log[-1][1]
+    assert (off in (0x3a000,0x3b000) and n==128) or (off in (0x3c000,0x3d000) and n==52)
+    writes.append(off)
+    m.mem_write(0x48000000+off,bytes(m.mem_read(src,n)))
+m.hook_add(UC_HOOK_CODE,program,begin=0x82200,end=0x82200)
+packets,reads,on,query=js(r"""
+const peaks=parseVdc([44100,48000].map(fs=>"SR_"+fs+":"+nativeRow({hz:1000,gain:768,q:256},fs).map(v=>v/2**28)).join("\n"));
+const data=packProfile("test.vdc",peaks,6);
+console.log(JSON.stringify([Array.from({length:5},(_,i)=>[...profilePacket(i,data)]),Array.from({length:4},(_,i)=>[...profilePacket(i)]),[...encode("ddc",1)],[...encode("ddc")]]))
+""")
+for i in (0,1,3,4):send(packets[i])
+assert send(query)[5]==0
+for packet_data in packets:send(packet_data)
+for i,read in enumerate(reads):
+    response=send(read)
+    assert response[5]==1 and response[7:39-(8 if i==3 else 0)]==packets[i][7:39-(8 if i==3 else 0)]
+send(on)
+from coefficient_test import setup
+import struct
+reference=setup(False,False)
+for i,hz in enumerate((44100,48000,88200,96000,176400,192000,352800,384000)):
+    actual=struct.unpack('<5i',m.mem_read(gp+0x15bb4-200*i,20))
+    assert actual==reference(2,768,1000,256,hz),(hz,actual)
+    assert struct.unpack('<5i',m.mem_read(gp+0x15bb4-200*i+20,20))==(1<<28,0,0,0,0)
+standard,extended=js('console.log(JSON.stringify([[...encode("skip",1)],[...encode("skip",2)]]))')
+primary=bytes(m.mem_read(0x4803a000,128))
+writes.clear()
+send(extended)
+assert not writes and not send(query)[5] and not m.mem_read(gp-0x737,1)[0]
+from copy import deepcopy
+other=deepcopy(packets)
+other[0][7:15]=b"high.vdc"
+for i in range(6):
+    for j,v in enumerate(struct.pack('<HHh',500+i*200,256,512)):
+        pos=56+6*i+j
+        other[pos//32][7+pos%32]=v
+other[3][27]=6
+for block in other: send(block)
+assert not writes and not send(query)[5]
+other[3][27]=5
+for block in other: send(block)
+send(on)
+assert writes==[0x3b000,0x3b000] and send(query)[7]==1
+assert primary==bytes(m.mem_read(0x4803a000,128))
+for i in range(5):
+    assert struct.unpack('<5i',m.mem_read(gp+0x1563c+20*i,20))==reference(2,512,500+200*i,256,384000)
+writes.clear()
+for request,name in ((standard,b'test.vdc'),(extended,b'high.vdc'),(standard,b'test.vdc')):
+    send(request)
+    assert not writes and send(query)[7]==1 and bytes(send(reads[0])[7:15])==name
+print("PASS separate flash presets, five-band limit, 384 kHz coefficient bank and read-only mode switching")
+# Further control sweeps only need flash and control state.
+put(m,0x20d8,0x8067)
+m.ctl_flush_tb()
+assert send(query)[7]==1
+def reboot():
+    m.reg_write(UC_RISCV_REG_RA,0x9800)
+    m.reg_write(UC_RISCV_REG_SP,0x140000)
+    m.emu_start(0x480054e4,0x9800,count=30000)
+    assert m.reg_read(UC_RISCV_REG_PC)==0x9800
+m.mem_write(0x4803a000,b'X')
+reboot()
+assert send(query)[5:8]==[0,0,0]
+m.mem_write(0x4803a000,b't')
+reboot()
+assert send(query)[7]==1 and bytes(send(reads[0])[7:15])==b"test.vdc"
+results=[]
+for name,value,write,read in cases:
+    if write: send(write)
+    results.append([name,value,send(read)])
+print(js("""
+const results=JSON.parse(require("fs").readFileSync(0,"utf8"));
+for(const [k,v,response] of results){
+ const measured=decode(k,new DataView(Uint8Array.from(response).buffer));
+ if(measured!==v)throw Error(k+" "+v+" returned "+measured);
+}
+console.log(JSON.stringify("PASS "+results.length+" app-to-firmware round trips"))
+""",results))
+
+# Model cold-start SRAM copies and the two ROM flash sectors. A mode
+# change saves its requested mode before the USB disconnect.
+assert not writes or all(off in (0x3a000,0x3b000) for off in writes)
+writes.clear()
+saves,receipt,dre_read,dre_off,dre_on=js("""
+console.log(JSON.stringify([[6,10,12,14].map(v=>[...savePacket(v)]),[...savePacket()],[...encode("dre")],[...encode("dre",1)],[...encode("dre",2)]]))
+""")
+def value(data):
+    return int.from_bytes(bytes(send(data)[7:9]),'little')
+def cold_start():
+    image=(root.parent/'firmware/target/black-pearl-hybrid.bin').read_bytes()
+    for pc,n in ((0x33c8,6),(0x3ce8,0x144)):
+        m.mem_write(pc,image[0xf948+pc:0xf948+pc+n])
+    put(m,gp+0x15f64+80,6<<16)
+    m.reg_write(UC_RISCV_REG_RA,0x9800)
+    m.reg_write(UC_RISCV_REG_SP,0x140000)
+    m.emu_start(0x4800b23a,0x9800,count=100000)
+    assert m.reg_read(UC_RISCV_REG_PC)==0x9800
+    m.reg_write(UC_RISCV_REG_RA,0x9800)
+    m.emu_start(0x8d50,0x9800,count=3000)
+    assert m.reg_read(UC_RISCV_REG_PC)==0x9800
+    mode=value(controls[18][1]) if 'controls' in globals() else 1
+    assert bytes(m.mem_read(0x1002ac+30,2))=="DSX"[mode].encode('utf-16-le')
+    reboot()
+cold_start()
+assert value(next(r for k,v,w,r in cases if k=='skip'))==1 and send(dre_read)[3]==0
+assert not writes
+controls=js("""
+console.log(JSON.stringify(fxKeys.map((k,i)=>[[...encode(k,[1,45,115,12,178,0,1,75,63,55,14,0,72,6,2,1,1,9,2][i])],[...encode(k)]])))
+""")
+for i,(write,read) in enumerate(controls):
+    if i not in (5,13,18):send(write)
+send(dre_off)
+send(saves[0])
+assert value(receipt)==6 and writes==[0x3c000],writes
+cold_start()
+assert send(dre_read)[3:6]==[1,1,0]
+assert bytes(send(reads[0])[7:15])==b'high.vdc'
+assert m.mem_read(gp+0x15f64+82,2)==bytes([8,0])
+for i,(write,read) in enumerate(controls):
+    if i not in (5,13):assert send(read)[7:9]==write[7:9],i
+send(saves[1])
+assert value(receipt)==10 and writes==[0x3c000]
+send(dre_on)
+send(saves[2])
+assert value(receipt)==12 and writes==[0x3c000,0x3d000]
+cold_start()
+assert send(dre_read)[3:6]==[2,1,0] and value(controls[18][1])==0
+assert m.mem_read(gp+0x15f64+82,2)==bytes([4,0])
+m.mem_write(0x4803d000,bytes(4))
+cold_start()
+assert send(dre_read)[3:6]==[1,1,0] and value(controls[18][1])==2
+assert writes==[0x3c000,0x3d000]
+print("PASS DSP and DRE cold start, independent PEQ, USB mode, duplicate save suppression and fallback")

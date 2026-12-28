@@ -1,0 +1,12 @@
+*.bin
+*.elf
+*.o
+*.map
+*.zip
+*.dll
+*.exe
+__pycache__/
+*.pyc
+.venv/
+tests/smoke.html
+.DS_Store

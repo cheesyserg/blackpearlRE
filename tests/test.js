@@ -1,0 +1,126 @@
+// Node generates an isolated browser test page. No real DAC connection is used.
+const fs=require("fs"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"../docs/index.html"),"utf8");
+async function tests(){
+ const assert=(x,msg)=>{if(!x)throw Error(msg)};
+ const wait=async()=>{for(let i=0;busy&&i<500;i++)await sleep(20);assert(!busy,"Timeout")};
+ try{
+  const hid=!!navigator.hid;
+  $("demo").click();await wait();
+  assert($("level").textContent==="−18","demo level");
+  $("up").click();$("filters").children[3].click();$("led").click();
+  assert(changes().length===3,"pending");
+  $("discard").click();assert(!changes().length,"discard");
+  $("down").click();$("apply").click();await wait();
+  assert(simulation.play===-19,"demo apply");
+  $("dre").children[1].click();$("apply").click();await wait();
+  assert(simulation.dre===1,"demo DRE off");
+  $("demo").click();
+  assert(!demo&&$("apply").disabled,"closed");
+  for(const k of Object.keys(fields)){
+   const [,lo,hi,step]=fields[k];
+   for(let v=lo;v<=hi;v+=step){
+    const msg=encode(k,v);
+    assert(msg.length===63&&msg[0]===1&&decode(k,new DataView(msg.buffer))===v,k);
+   }
+  }
+  assert(encode("play",-3)[4]===253&&encode("right",-1.5)[5]===254&&encode("right",-1.5)[6]===128,"byte order");
+  const dev=new EventTarget();
+  let writes=0,fx=[0,0,100,0,100,0,0,60,100,70,16,1,100,6,0,0,0,0,0],profiles=[];
+  let slots=[],commits=[];
+  const store={2:[0,250],3:[0,244],17:[2],24:[1],25:[1],29:[0],12:[48,46,53]};
+  Object.assign(dev,{collections:[{outputReports:[{reportId:75}]}],async open(){dev.opened=true},async close(){dev.opened=false},
+  async sendReport(id,msg){
+   assert(id===75&&msg.length===63,"report format");
+   if(msg[1]===31||msg[1]===32){
+    const i=msg[4];
+    if(msg[0]===1){
+     if(msg[1]===31){
+      const value=new DataView(msg.buffer).getUint16(7,true);
+      if(i===19)commits.push(value);
+      if(i===18){
+       assert((commits.at(-1)&3)===value,"mode must be saved before USB reset");
+       slots[Number(fx[18]===2)]={profiles,active:fx[5],pad:fx[13]};
+       const slot=slots[Number(value===2)]||{profiles:[],active:0,pad:6};
+       profiles=slot.profiles;fx[5]=slot.active;fx[13]=slot.pad;
+      }
+      fx[i]=value;
+     }else if(i<4)profiles[i]=msg.slice(7,39);
+     return
+    }
+    if(msg[1]===31)new DataView(msg.buffer).setUint16(7,fx[i],true);else msg[3]=profiles.length;
+    msg[5]=profiles.length===4?1:0;
+    if(msg[1]===32)msg.set(profiles[i],7);
+    if(msg[1]===31)new DataView(msg.buffer).setUint32(27,48000,true);
+    msg.set([68,83,80,7],43);
+   }else if(msg[0]===1){writes++;store[msg[1]]=msg.slice(3);return}
+   if(msg[1]!==22&&msg[1]<31)msg.set(store[msg[1]],3);
+   if(msg[1]===30){msg[2]=3;msg[4]=2;msg[5]=3;msg.set([68,82,69,1],15)}
+   const event=new Event("inputreport");Object.assign(event,{reportId:75,data:new DataView(msg.buffer)});dev.dispatchEvent(event);
+  }});
+  Object.defineProperty(navigator,"hid",{value:{requestDevice:async()=>[dev]}});
+  window.confirm=()=>true;
+  $("connect").click();await wait();
+  assert(base.play===-12&&writes===0,"connect "+$("message").textContent);
+  $("led").click();$("up").click();$("apply").click();await wait();
+  assert(writes===2&&base.play===-11&&base.led===0&&!changes().length,"readback");
+  assert($("dre").children[2].disabled,"legacy firmware");
+  store[12]=[48,46,53,...Array(9).fill(0),68,82,69,1];
+  store[30]=[0];
+  $("refresh").click();await wait();
+  $("dre").children[2].click();$("apply").click();await wait();
+  assert(writes===3&&base.dre===2&&$("dreResult").textContent.includes("DAC 2 matched"),"DRE "+$("dreResult").textContent);
+  assert($("bypass").disabled,"old DSP firmware");
+  store[12].push(...Array(24).fill(0),68,83,80,7);
+  $("refresh").click();await wait();
+  assert($("extended").disabled&&$("ratePolicy").textContent.includes("6 bands")&&!$("bypass").disabled&&$("ddc").disabled,"DSP negotiation");
+  assert(!commits.length,"read settings wrote flash");
+  $("dre").children[1].click();$("apply").click();await wait();
+  assert(commits.length===1&&base.dre===1&&$("message").textContent.includes("choice saved"),"v7 DRE save");
+  const file=new File(["SR_44100:1,0,0,0,0\nSR_48000:1,0,0,0,0"],"test.vdc");
+  await $("profile").onchange({target:{files:[file]}});await wait();
+  assert(!$("ddc").disabled&&profiles.length===4,"VDC "+$("message").textContent);
+  $("ddc").click();change("tube",2);$("apply").click();await wait();
+  assert(fx[5]===1&&fx[1]===2&&base.ddc===1,"DDC + tube");
+  for(const [k,v] of Object.entries({bassMode:1,bass:125,analog:3,delay:1950,bassHz:90,side:0,crossHz:65,crossTime:21,tubeMix:65,headroom:8})){
+    $(k).value=v;$(k).dispatchEvent(new Event("input"));
+  }
+  $("apply").click();await wait();
+  assert(commits.length===3,"one snapshot per apply");
+  assert(base.bassMode===1&&fx[7]===90&&fx[13]===8&&fx[11]===0&&fx[14]===3&&fx[4]===1950&&$("bassHz").disabled,"advanced controls");
+  dev.productName="Black Pearl DSP";
+  $("skip").click();
+  assert($("ratePolicy").textContent.includes("Black Pearl Standard"),"new output preview");
+  assert($("tube").disabled&&$("analog").disabled&&$("bass").disabled&&!$("ddc").disabled&&!$("dre").children[0].disabled,"selective bypass");
+  $("apply").click();await wait();
+  assert(!device&&fx[18]===1&&$("message").textContent.includes("Black Pearl Standard"),"USB mode handoff");
+  dev.productName="Black Pearl Standard";
+  $("connect").click();await wait();
+  assert(profileName==="test.vdc"&&$("profileInfo").textContent.includes("DDC on"),"DDC reconnect");
+  assert(base.skip===1&&base.ddc===1&&$("ratePolicy").textContent.includes("192")&&!$("extended").disabled,"rate selection");
+  $("extended").click();$("apply").click();await wait();
+  assert(!device&&fx[18]===2&&$("message").textContent.includes("Black Pearl Extended"),"extended rate handoff");
+  dev.productName="Black Pearl Extended";
+  $("connect").click();await wait();
+  assert($("extended").checked&&$("skip").checked&&$("ratePolicy").textContent.includes("384 kHz · 5 bands"),"extended readback");
+  assert(!loaded&&!base.ddc&&$("profileInfo").textContent.includes("Extended PEQ"),"extended starts empty");
+  const content=[44100,48000].map(fs=>"SR_"+fs+":"+Array.from({length:10},(_,j)=>nativeRow({hz:200+j*100,q:256,gain:256},fs).map(v=>v/2**28)).flat()).join("\n");
+  window.prompt=()=>"2,4,6,8,10";
+  const extendedFile=new File([content],"high.vdc");
+  await $("profile").onchange({target:{files:[extendedFile]}});await wait();
+  assert(peaks.length===5&&peaks[0].hz===300&&peaks[4].hz===1100,"extended import "+$("message").textContent);
+  $("extended").click();
+  if(edit.skip<base.skip)assert($("ratePolicy").textContent.includes("Black Pearl Standard")&&!$("winAudio").hidden,"Windows format warning");
+  $("apply").click();await wait();$("connect").click();await wait();
+  assert(profileName==="test.vdc"&&base.ddc===1,"preserved standard");
+  $("extended").click();
+  if(edit.skip<base.skip)assert($("ratePolicy").textContent.includes("Black Pearl Standard")&&!$("winAudio").hidden,"Windows format warning");
+  $("apply").click();await wait();$("connect").click();await wait();
+  assert(profileName==="high.vdc"&&peaks.length===5,"preserved extended");
+  $("bypass").click();$("apply").click();await wait();
+  assert(base.bypass===1&&$("tube").disabled&&$("ddc").disabled,"bypass");
+  $("connect").click();assert(!device,"close");
+  document.title="PASS demo + HID simulation + codec. Native WebHID "+hid;
+ }catch(e){document.title="FAIL "+e.message}
+}
+fs.writeFileSync(path.join(__dirname,"smoke.html"),src.replace("</script>","("+tests.toString()+")();</script>"));
