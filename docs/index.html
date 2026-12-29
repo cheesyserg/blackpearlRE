@@ -846,22 +846,24 @@ function onInput(e){
  r.finish(null,decode(r.key,d));
 }
 async function exchange(k,v,custom){
- if(!demo&&volumeKey(k)&&v===undefined){
-  const token=session;
-  for(const delay of [75,150,300]){
-   await sleep(delay);check(token);
-   try{
-    const value=await exchangeOnce(k,undefined,custom?.slice(),700);
-    if(valid(k,value))return value;
-   }catch(e){
-    if(e.name!=="TimeoutError")throw e;
-   }
-  }
+ // A lost verification reply must never replay the preceding SET.
+ if(demo||v!==undefined)return exchangeOnce(k,v,custom);
+ const token=session,level=volumeKey(k);
+ const delays=level?[75,150,300]:[0,120,300];
+ for(const [attempt,delay] of delays.entries()){
+  if(delay)await sleep(delay);
   check(token);
-  volumeReadBlocked=true;
-  throw new LevelReadError("Volume could not be verified. The controller is still connected. Pause playback and click Read settings to retry.");
+  try{
+   const value=await exchangeOnce(k,undefined,custom?.slice(),700);
+   check(token);
+   if(!level||valid(k,value))return value;
+  }catch(e){
+   if(e.name!=="TimeoutError"||(!level&&attempt===delays.length-1))throw e;
+  }
  }
- return exchangeOnce(k,v,custom);
+ check(token);
+ volumeReadBlocked=true;
+ throw new LevelReadError("Volume could not be verified. The controller is still connected. Pause playback and click Read settings to retry.");
 }
 async function exchangeOnce(k,v,custom,timeout=2000){
  if(demo){

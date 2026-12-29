@@ -130,6 +130,8 @@ async function tests(){
   let levelReads=0,dropReads=0,lateLevel=false,savedReads=0,dropSaved=0,savedWrites=0;
   let dropBank=0,staleBank=false,bankWrites=0;
   const levelTimes=[];
+  const missed=new Map([[12,2]]);
+  let dropReceipt=false;
   const library=Array.from({length:32},()=>new Uint8Array(192));
   let slots=[],commits=[],levels=[0,100];
   const store={2:[0,250],3:[0,244],17:[2],24:[1],25:[1],29:[0],12:[48,46,53]};
@@ -137,6 +139,12 @@ async function tests(){
   async sendReport(id,msg){
    assert(id===75&&msg.length===63,"report format");
    packets++;
+   if(msg[0]===128&&missed.get(msg[1])){
+    missed.set(msg[1],missed.get(msg[1])-1);return
+   }
+   if(dropReceipt&&msg[0]===128&&msg[1]===31&&msg[4]===19&&commits.length>beforePreview){
+    dropReceipt=false;return
+   }
    if(msg[1]===35){
     const index=msg[4],view=new DataView(msg.buffer);
     assert(view.getUint32(27,true)===previewTag&&index<5,"preview tag");
@@ -216,10 +224,12 @@ async function tests(){
   Object.defineProperty(navigator,"hid",{value:{requestDevice:async()=>[dev]}});
   window.confirm=()=>true;
   $("connect").click();await wait();
+  assert(missed.get(12)===0&&device?.opened,"retry two missing version replies");
   assert($("independent").disabled,"legacy independent disabled");
+  missed.set(3,1);
   assert(base.play===-12&&writes===0,"connect "+$("message").textContent);
   $("led").click();$("up").click();$("apply").click();await wait();
-  assert(writes===2&&base.play===-11&&base.led===0&&!changes().length,"readback");
+  assert(!missed.get(3)&&writes===2&&base.play===-11&&base.led===0&&!changes().length,"readback");
   assert($("dre").children.length===2&&$("dre").children[1].disabled,"legacy firmware");
   store[12]=[48,46,53,...Array(9).fill(0),68,82,69,1];
   store[30]=[0];
@@ -399,8 +409,9 @@ async function tests(){
   change("headroom",10);await sleep(230);
   assert(fx[13]!==10&&!live.size,"headroom remains explicit");
   $("discard").click();
+  dropReceipt=true;
   change("preamp",7);$("apply").click();await wait();
-  assert(commits.length===beforePreview+1&&base.preamp===7&&fx[17]===7&&!live.size,"apply preview once");
+  assert(!dropReceipt&&commits.length===beforePreview+1&&base.preamp===7&&fx[17]===7&&!live.size,"apply preview once");
   change("preamp",9);await sleep(350);
   $("refresh").click();await wait();
   assert(base.preamp===7&&fx[17]===7&&!live.size,"refresh cancels preview");
