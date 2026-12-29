@@ -50,8 +50,12 @@ class Boot extends EventTarget{
    assert.equal(n,16);assert.equal(body.readUInt32LE(8),256);
    this.pos=body.readUInt32LE(0)-0x48000000;this.left=body.readUInt32LE(4);
    if(cmd===0x120){
-    assert.equal(this.pos,0);assert.equal(this.left,0x1f0d0);
-    this.flash.fill(0xff,0,this.left);
+    if(this.pos===0)assert.equal(this.left,0x1f0d0);
+    else{
+     assert(this.pos>=0x38000&&this.pos<0x3e000&&this.pos%4096===0);
+     assert.equal(this.left,4096);
+    }
+    this.flash.fill(0xff,this.pos,this.pos+this.left);
    }
   }else if(cmd===0x123){
    assert(this.left>0);
@@ -75,9 +79,58 @@ class Boot extends EventTarget{
   }));
  }
 }
+async function cleanInstallTests(image){
+ const dev=new Boot(),send=(cmd,data)=>fw.exchange(dev,cmd,data);
+ dev.flash[0x37000]^=1;
+ await assert.rejects(fw.cleanInstall(send,image),/EXT/);
+ dev.flash[0x37000]^=1;
+ dev.flash[128]^=1;
+ await assert.rejects(fw.cleanInstall(send,image),/does not match/);
+ dev.flash[128]^=1;
+ const unknown=bytes.slice();
+ [unknown[128],unknown[129]]=[unknown[129],unknown[128]];
+ await assert.rejects(fw.cleanInstall(send,await fw.validate(unknown)),/recognized/);
+ assert.equal(dev.writes,0);
+ dev.flash.set([7,77,101,108],0x3f000);
+ for(const pos of [0x37fff,0x38bb4,0x39000,0x393b3,0x393dc,0x3a080,0x3b080,0x3c034,0x3d034,0x3e000])dev.flash[pos]=49;
+ const expected=dev.flash.slice();
+ for(const [offset,len] of [[0x38000,0xbb4],[0x393b4,40],[0x3a000,128],[0x3b000,128],[0x3c000,52],[0x3d000,52]]){
+  dev.flash.fill(0,offset,offset+len);
+  expected.fill(255,offset,offset+len);
+ }
+ const before=dev.flash.slice(fw.CPU);
+ dev.mismatch=true;
+ await assert.rejects(fw.cleanInstall(send,image),/Readback mismatch/);
+ assert.deepEqual(dev.flash.slice(fw.CPU),before);
+ dev.mismatch=false;dev.writes=0;
+ let progress=0;
+ await fw.cleanInstall(send,image,(_,n)=>{assert(n>=progress&&n<=1);progress=n});
+ assert.equal(progress,1);assert.equal(dev.writes,497+96);
+ assert.deepEqual(dev.flash,expected);
+ dev.writes=0;
+ await fw.cleanInstall(send,image);
+ assert.equal(dev.writes,497);
+ dev.flash[0x393b4+19]=0;
+ const refused=async(cmd,data)=>{
+  dev.refuse=cmd===0x121&&dev.pos>=0x38000;
+  return send(cmd,data);
+ };
+ await assert.rejects(fw.cleanInstall(refused,image),/rejected/);
+ dev.refuse=false;
+ dev.flash=expected.slice();dev.flash[0x38000]=0;
+ const broken=async(cmd,data)=>{
+  const result=await send(cmd,data);
+  if(cmd===0x121&&dev.left===0&&dev.pos===0x39000)dev.flash[0x38000]^=1;
+  return result;
+ };
+ await assert.rejects(fw.cleanInstall(broken,image),/readback failed/);
+ assert.equal(dev.reboots,0);
+ console.log("PASS clean install, preserved unrelated bytes, skipped blank sectors, EXT and CPU checks, write failures");
+}
 async function main(){
  const image=await fw.validate(bytes,digest);
  assert.equal(image.version,17);
+ await cleanInstallTests(image);
  for(const i of [0,32,44,56,0x1560,0xd828,0x10000,0x37020,0x3f000]){
   const bad=bytes.slice();bad[i]^=1;
   await assert.rejects(fw.validate(bad));
@@ -130,7 +183,12 @@ async function main(){
   const current=await fw.inspect(send,image);
   assert(current.verified&&current.sum===installed.sum&&current.matches===(installed.sum===image.sum));
   assert((await fw.inspect(send,installed)).matches);
-  console.log("PASS alternate record and CPU digest",installed.sum.toString(16));
+  const resetDev=new Boot();
+  resetDev.flash[0x3a000]=1;
+  await fw.cleanInstall((cmd,data)=>fw.exchange(resetDev,cmd,data),installed);
+  assert(resetDev.flash.slice(0x38000,0x3e000).every(x=>x===255));
+  assert.deepEqual(resetDev.flash.slice(0,fw.CPU),installed.bytes.slice(0,fw.CPU));
+  console.log("PASS alternate record, CPU digest and clean install",installed.sum.toString(16));
  }
  dev.flash=bytes.slice();
  assert.equal(dev.reboots,0);

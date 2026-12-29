@@ -239,3 +239,28 @@ cold_start()
 assert send(get_mode)[3]==0
 print("PASS independent level, startup cap, quiet restore and return to linked volume")
 print("PASS DSP and DRE cold start, independent PEQ, USB mode, duplicate save suppression and fallback")
+
+# Boot with erased records and again with the regenerated board record.
+settings=bytearray([255])*0x6000
+for boot in range(2):
+    m,log=fixture(False,True,True)
+    m.mem_write(0x1064b0,bytes(0x121f90-0x1064b0))
+    put(m,0x20090008,32)
+    m.mem_write(0x48038000,bytes(settings))
+    for pc,dst in ((0x47d0,gp+0x1664c),(0x4b8c,gp+0x15f40)):
+        m.reg_write(UC_RISCV_REG_A0,dst)
+        m.reg_write(UC_RISCV_REG_RA,0x9800)
+        m.reg_write(UC_RISCV_REG_SP,0x140000)
+        m.emu_start(pc,0x9800,count=1000000)
+        assert m.reg_read(UC_RISCV_REG_PC)==0x9800
+    programmed=[entry for entry in log if entry[0]=='0x82200']
+    assert len(programmed)==1-boot
+    for _,offset,raw,n in programmed:
+        assert (offset,n)==(0x393b4,40)
+        settings[0x13b4:0x13dc]=bytes.fromhex(raw)
+    cold_start()
+    assert send(next(r for k,v,w,r in cases if k=='led'))[3]==1
+    assert send(next(r for k,v,w,r in cases if k=='filter'))[3]==1
+    assert send(get_mode)[3]==0 and send(dre_read)[3]==0
+    assert value(controls[18][1])==1 and send(query)[5]==0
+print("PASS clean boot and reboot with LED enabled, filter 1, linked volume, Stock DRE, Standard playback and no custom preset")

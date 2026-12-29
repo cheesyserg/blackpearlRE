@@ -16,7 +16,17 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 4. Select **Connect USB20**. The app checks the HID reports, handshake, existing CPU layout, board identifier and EXT data before enabling installation. On units with the alternate factory record, the controller reads the full installed CPU and requires its SHA-256 to match a known Black Pearl build. The selected BIN alone cannot identify the device. You can exit without writing if the installed checksum matches.
 5. Check the target and backup, then select **Install firmware** and confirm. Leave the page open, the computer awake and USB connected. A successful installation reads back the entire CPU region before requesting a reboot. Select **Connect DAC** when playback returns.
 
-Only the CPU region is written. The updater requires matching EXT data and leaves settings sectors outside the write range. Back up your preferences first. If a write fails, keep the device connected and use the original updater with a known-good image. A partially written image may prevent the button shortcut from working.
+A normal installation writes only the CPU region. The updater requires matching EXT data and leaves settings sectors outside the write range. Back up your preferences first. If a write fails, keep the device connected and use the original updater with a known-good image. A partially written image may prevent the button shortcut from working.
+
+## Clean install
+
+Leave **Clean install** unchecked to keep saved settings. To start fresh, export both presets before entering update mode. Select **Clean install** in the Firmware tab, check the backup and headphones box and confirm the erase warning. You can reinstall the same version this way. Keep headphones unplugged until you check the volume after reboot.
+
+Clean install requires recognized installed and target CPU images and a matching Black Pearl 0.5 EXT record. After the new CPU passes full readback, the controller clears the stock EQ, volume and board records, both custom presets and both copies of the DSP settings. It preserves other bytes, skips blank records and verifies the settings before reboot. An interruption can leave settings partially cleared. This workflow has been tested in simulation only.
+
+The firmware initializes its own defaults at startup. Simulated stock 0.5 and v17 boots enabled the LED and selected filter 1, Route 3, flat EQ and a 0 dB playback offset. The defaults can differ from the records shipped in the BIN.
+
+**Reset web app** reloads Pearl Control, closing the session and discarding unsaved edits and the selected file. It leaves the DAC unchanged.
 
 ## v17 DRE controls
 

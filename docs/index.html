@@ -143,7 +143,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 #fwStatus,#fwImage,#fwBoard,#fwLog{overflow-wrap:anywhere}
 #fwImage{font-weight:600}
 #fwDigest,#fwLog{display:block;font:12px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--muted)}
-#fwConsent{justify-content:flex-start;margin-top:14px}
+#cleanChoice,#fwConsent{justify-content:flex-start;margin-top:14px}
 #fwLog{background:var(--paper);padding:12px}
 @media(max-height:510px) and (min-width:761px){aside{overflow:auto}nav button{height:55px}}
 </style>
@@ -261,13 +261,13 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 
 </section>
 <section id="firmware" class="page settings" hidden>
-<div class="row"><h1>Firmware update</h1><span class="tag">Black Pearl 0.5 · Experimental</span></div>
+<div class="row"><h1>Firmware and settings</h1><span class="tag">Black Pearl 0.5 · Experimental</span></div>
 <p>Pause audio, unplug headphones and close other updater tools. Use desktop Chrome or Edge with a direct USB connection.</p>
 <p class="hint">Browser flashing has passed simulated transfers only. Keep the original updater available for recovery.</p>
 <div class="settingsGrid">
 <div>
 <h2>1 &nbsp; Choose firmware</h2>
-<p class="hint">Check GitHub for the latest stable release or open a trusted Black Pearl BIN on this computer.</p>
+<p class="hint">Get the latest release or choose a trusted Black Pearl 0.5 BIN.</p>
 <div class="fwButtons"><button id="fwOnline" class="primary">Get latest release</button><button id="fwLocal">Open BIN…</button></div>
 <input type="file" id="fwFile" accept=".bin,application/octet-stream" hidden>
 <div id="fwImage">No firmware selected</div>
@@ -284,15 +284,22 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 </div>
 <div class="fwTransfer">
 <div class="row"><h2>3 &nbsp; Install and verify</h2><output id="fwPercent">0%</output></div>
-<progress id="fwBar" max="1" value="0" aria-label="Firmware installation progress"></progress>
-<p id="fwStatus" role="status" aria-live="polite">Choose an image to start. No automatic installation.</p>
-<p class="hint">Only the CPU region is written. A complete readback must match before reboot. Do not close this tab, unplug the DAC or let the computer sleep during installation.</p>
+<progress id="fwBar" max="1" value="0" aria-label="Installation progress"></progress>
+<p id="fwStatus" role="status" aria-live="polite">Choose firmware to start. Nothing is written automatically.</p>
+<p class="hint">A normal install keeps your settings. Keep this tab open, USB connected and the computer awake until verification and reboot finish.</p>
+<label id="cleanChoice"><input type="checkbox" id="fwClean" disabled>Clean install · Erase saved DAC settings</label>
+<p class="hint" id="resetWarning" hidden>Export presets first. After firmware verification, this clears stock controls, levels, EQ, both custom presets and DSP settings. The new firmware loads its built-in defaults on reboot. Volume may increase.</p>
 <label id="fwConsent"><input type="checkbox" id="fwReady">I have the original updater and a working backup. My headphones are unplugged.</label>
 <div class="fwButtons"><button class="primary" id="fwInstall" disabled>Install firmware</button><button id="fwClear">Clear selection</button></div>
 <details><summary>Transfer log and recovery</summary>
 <pre id="fwLog"></pre>
 <p class="hint">If a transfer stops, keep the device connected. Close this page’s USB connection and use the vendor updater with a known-good BIN. If normal playback still starts, hold Play/Pause and Volume Up together while connecting for Black Pearl Recovery.</p>
 </details></div>
+<div class="fwTransfer">
+<h2>Reset Pearl Control</h2>
+<p class="hint">Reload the web app and clear this session’s unsaved edits, EQ draft and firmware selection. Saved DAC settings stay unchanged.</p>
+<button id="resetApp">Reset web app…</button>
+</div>
 </section>
 <footer><div id="message" role="status" aria-live="polite">Open in desktop Chrome or Edge to connect, or try the demo.</div><div class="actions"><button id="refresh" disabled>Read settings</button><button id="discard" disabled>Discard</button><button class="primary" id="apply" disabled>Apply changes</button></div></footer>
 </main>
@@ -1237,7 +1244,7 @@ const PearlFirmware=(()=>{
   }
   return result;
  }
- async function inspect(send,image,progress=()=>{}){
+ async function inspect(send,image,progress=()=>{},verifyCPU=false){
   const info=await send(0x110);
   check(info.length>=44,"Incomplete bootloader handshake.");
   const head=await read(send,0,96),sum=layout(head);
@@ -1245,9 +1252,10 @@ const PearlFirmware=(()=>{
   // CPU-only installations retain the unit's original final flash sector.
   // Its first four bytes are not always the application USB VID/PID.
   check(tail==="0233e843"||tail==="074d656c","Unrecognized flash identity. No changes made.");
-  check(equal(await read(send,EXT,71),image.bytes.subarray(EXT,EXT+71)),"EXT data differs. Use the vendor updater for a full installation.");
-  if(tail!=="0233e843"){
-   check(build,"Cannot verify this installed CPU with the alternate flash record.");
+  const ext=await read(send,EXT,71);
+  check(equal(ext,image.bytes.subarray(EXT,EXT+71)),"EXT data differs. Use the vendor updater for a full installation.");
+  if(verifyCPU||tail!=="0233e843"){
+   check(build,"Cannot verify installed CPU 0x"+sum.toString(16).padStart(8,"0")+". No changes made.");
    const installed=await read(send,0,CPU,progress);
    check(equal(installed.subarray(0,head.length),head)&&await sha256(installed)===build.sha,
     "Installed CPU does not match a known Black Pearl build. No changes made.");
@@ -1269,7 +1277,38 @@ const PearlFirmware=(()=>{
   const mismatch=actual.findIndex((x,i)=>x!==cpu[i]);
   check(mismatch<0,"Readback mismatch at CPU byte "+mismatch+".");
  }
- return {APP,ROM,CPU,SIZE,validate,latest,checkRom,hasReport,exchange,inspect,program,packet,reply};
+ // Only the six sectors containing settings may be written. Preserve padding
+ // and unrelated bytes from the device, including those around the board record.
+ const settingsStart=0x38000,sector=4096;
+ const records=[[0,0xbb4],[0x3b4,40],[0,128],[0,128],[0,52],[0,52]];
+ async function cleanInstall(send,image,progress=()=>{}){
+  const safe=await validate(image.bytes,image.digest);
+  check(known.get(safe.sum)?.sha===await sha256(safe.bytes.subarray(0,CPU)),
+   "Clean install requires a recognized Black Pearl firmware build.");
+  check(await sha256(safe.bytes.subarray(EXT,EXT+71))==="a7fe239907543a76309be1e095aa0c2080c84ba8c08ad1d2d4b6dccbf4bc1ccc",
+   "Unknown Black Pearl EXT. Clean install stopped.");
+  await inspect(send,safe,n=>progress("Checking installed CPU",.1*n/CPU,false),true);
+  await program(send,safe,(phase,n)=>progress(phase,.1+.65*n,true));
+  // No settings write until program() completes full CPU readback.
+  const length=records.length*sector;
+  const before=await read(send,settingsStart,length,n=>progress("Reading settings",.75+.05*n/length));
+  const expected=before.slice();
+  for(const [i,[offset,size]] of records.entries()){
+   const start=i*sector+offset;
+   expected.fill(0xff,start,start+size);
+  }
+  for(let pos=0;pos<length;pos+=sector){
+   const data=expected.subarray(pos,pos+sector);
+   if(equal(data,before.subarray(pos,pos+sector)))continue;
+   progress("Clearing settings",.80+.15*pos/length,true);
+   await send(0x120,area(BASE+settingsStart+pos,sector));
+   for(let j=0;j<sector;j+=BLOCK)await send(0x121,data.subarray(j,j+BLOCK));
+   check(equal(await read(send,settingsStart+pos,sector),data),"Settings readback failed. Keep USB connected.");
+  }
+  const actual=await read(send,settingsStart,length,n=>progress("Verifying settings",.95+.05*n/length));
+  check(equal(actual,expected),"Final settings verification failed. Keep USB connected.");
+ }
+ return {APP,ROM,CPU,SIZE,validate,latest,checkRom,hasReport,exchange,inspect,program,cleanInstall,packet,reply};
 })();
 
 const updater=(()=>{
@@ -1288,14 +1327,17 @@ const updater=(()=>{
   const connected=!!rom?.opened&&!!board;
   const locked=working||busy||demo;
   const unavailable=locked||!image||!navigator.hid;
+  $("fwClean").disabled=unavailable||failed;
+  $("resetWarning").hidden=!$("fwClean").checked;
+  $("resetApp").disabled=working||busy||!!rom||failed;
   for(const id of ["fwOnline","fwLocal","fwFile","fwClear"])$(id).disabled=locked||connected;
   $("fwEnter").disabled=unavailable||connected||failed;
   $("fwInspect").disabled=unavailable||connected||!!device||failed;
   $("fwExit").hidden=!connected||failed;
   $("fwExit").disabled=locked;
   $("fwReady").disabled=unavailable||!connected;
-  $("fwInstall").disabled=unavailable||!connected||!$("fwReady").checked;
-  $("fwInstall").textContent=board?.matches?"Reinstall firmware":"Install firmware";
+  $("fwInstall").disabled=unavailable||!connected||!$("fwReady").checked||failed;
+  $("fwInstall").textContent=$("fwClean").checked?"Clean install…":board?.matches?"Reinstall firmware":"Install firmware";
   if(failed)$("fwBoard").textContent="Transfer incomplete. The USB handle has been released. Keep the DAC connected and use the vendor updater.";
   else if(demo)$("fwBoard").textContent="Exit demo to use firmware updates.";
   else if(!connected)$("fwBoard").textContent=!navigator.hid?"WebHID is unavailable. Use desktop Chrome or Edge.":device?"Black Pearl connected. Choose Enter update mode.":"Connect USB20 to check the board and current CPU.";
@@ -1305,12 +1347,12 @@ const updater=(()=>{
  }
  const revision=v=>v?"v"+v:"unknown revision";
  function resetImage(){
-  image=null;$("fwReady").checked=false;
+  $("fwClean").checked=false;image=null;$("fwReady").checked=false;
   $("fwImage").textContent="No firmware selected";$("fwDigest").textContent="";
   $("fwLog").textContent="";percent(0);
  }
  async function release(){
-  const old=rom;rom=board=null;$("fwReady").checked=false;
+  const old=rom;rom=board=null;$("fwClean").checked=false;$("fwReady").checked=false;
   if(old?.opened)await old.close().catch(()=>{});
  }
  async function task(fn){
@@ -1348,6 +1390,11 @@ const updater=(()=>{
   });
  };
  $("fwClear").onclick=()=>{if(!working&&!rom){resetImage();status("Selection cleared.");sync()}};
+ $("fwClean").onchange=()=>{$("fwReady").checked=false;sync()};
+ $("resetApp").onclick=()=>{
+  if(working||busy||rom||failed)return;
+  if(confirm("Reload Pearl Control and discard all unsaved changes? This closes the app connection and leaves the DAC unchanged."))location.reload();
+ };
  $("fwReady").onchange=sync;
  async function pick(filter){
   const list=await navigator.hid.requestDevice({filters:[filter]});
@@ -1394,29 +1441,32 @@ const updater=(()=>{
   status(downgrade?"Downgrade from v"+current.version+" to v"+image.version+".":current.matches?
    (current.verified?"Selected CPU already installed. Choose Exit without flashing.":"Installed CPU checksum already matches. You can exit without writing."):"Device and image checks passed. Ready to install.",!!downgrade);
  });
- async function reboot(){
+ async function reboot(result=writing?"Verified all CPU bytes. ":"No changes written. "){
   try{
    await send(0x124);
-   status(writing?"Verified all CPU bytes. Reboot acknowledged. Reconnect the DAC after playback returns.":"Reboot acknowledged. No changes written.");
+   status(result+"Reboot acknowledged. Reconnect the DAC after playback returns.");
   }catch(error){
-   status((writing?"All CPU bytes verified. ":"No data written. ")+"Reboot not confirmed. Check whether playback returned. "+error.message,true);
+   status(result+"Reboot not confirmed. Check whether playback returned. "+error.message,true);
   }finally{await release()}
  }
  $("fwExit").onclick=()=>task(async()=>{if(board&&!failed)await reboot()});
  $("fwInstall").onclick=()=>task(async()=>{
   if(!rom?.opened||!board||!image||!$("fwReady").checked)return;
   const warning=board.version&&image.version&&image.version<board.version?"DOWNGRADE from v"+board.version+" to v"+image.version+".\n\n":"";
-  if(!confirm(warning+"Write "+image.name+" to the connected Black Pearl 0.5?\n\nSHA-256 "+image.digest+"\n\nA power interruption can leave the DAC in update mode. Keep this tab open and USB connected."))return;
+  const clean=$("fwClean").checked;
+  const erase=clean?"CLEAN INSTALL\nThis permanently erases stock and custom settings and both EQ presets. Volume may increase after reboot.\n\n":"";
+  if(!confirm(warning+erase+"Write "+image.name+" to the connected Black Pearl 0.5?\n\nSHA-256 "+image.digest+"\n\nA power interruption can leave the DAC in update mode. Keep this tab open and USB connected."))return;
   $("fwReady").checked=false;
   percent(0);
   let last="";
-  await fw.program(send,image,(phase,n)=>{
-   if(!writing){writing=true;sync()}
+  const install=clean?fw.cleanInstall:fw.program;
+  await install(send,image,(phase,n,start=true)=>{
+   if(start&&!writing){writing=true;sync()}
    if(phase!==last){last=phase;status(phase+"…")}
    percent(n);
   });
   failed=false;
-  await reboot();
+  await reboot(clean?"Firmware verified and settings cleared. Check volume before listening. ":undefined);
  });
  navigator.hid?.addEventListener("disconnect",e=>{
   if(e.device!==rom||working)return;

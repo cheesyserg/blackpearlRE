@@ -243,7 +243,7 @@ async function updateBrowserTest(raw){
   }
   await wait("fwEnter");$("fwEnter").click();
   await wait("fwInspect");assert(reset===1,"reset count");$("fwInspect").click();
-  await wait("fwReady");assert(!writes&&$("fwInstall").disabled,"read-only check");
+  await wait("fwReady");assert(!writes&&$("fwInstall").disabled&&!$("fwClean").checked,"read-only check");
   assert($("fwBoard").textContent.includes("CPU verified by SHA-256")&&!$("fwExit").hidden,"alternate record");
   assert($("fwStatus").textContent.includes("already installed"),"matching CPU");
   $("fwReady").click();
@@ -253,8 +253,25 @@ async function updateBrowserTest(raw){
   $("fwInstall").click();await wait("fwClear");
   assert(writes===497&&reboots===1&&mem.slice(0,fw.CPU).every((v,i)=>v===bin[i])&&mem[0x3f000]===7,"installation");
   assert($("fwBar").value===1,"progress");
-  document.title="PASS simulated USB20 update";
+  mem[0x393b4+19]=0;mem[0x3d001]=12;
+  $("fwInspect").click();await wait("fwReady");$("fwReady").click();
+  $("fwClean").click();
+  assert(!$("fwReady").checked&&$("fwInstall").disabled&&!$("resetWarning").hidden,"renew consent");
+  $("fwReady").click();
+  assert($("resetApp").disabled,"app reload disabled during USB20 session");
+  window.confirm=message=>{assert(message.includes("CLEAN INSTALL"),"explicit warning");return false};
+  $("fwInstall").click();await wait("fwInstall");
+  assert(writes===497&&reboots===1,"cancel clean install");
+  window.confirm=()=>true;
+  $("fwInstall").click();await wait("fwClear");
+  assert(writes===1042&&reboots===2&&mem.slice(0x38000,0x3e000).every(v=>v===255)&&mem[0x3f000]===7,"clean install");
+  assert(!$("fwClean").checked&&$("fwStatus").textContent.includes("settings cleared"),"clean install status");
+  window.confirm=()=>false;$("resetApp").click();
+  assert(!window.reloadCount,"cancel web app reset");
+  window.confirm=()=>true;$("resetApp").click();
+  assert(window.reloadCount===1&&writes===1042&&reboots===2,"app reset only");
+  document.title="PASS simulated USB20 update, clean install and web app reset";
  }catch(error){document.title="FAIL "+error.message}
 }
 const encoded=fs.readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v17-dre.bin")).toString("base64");
-fs.writeFileSync(path.join(__dirname,"updater-smoke.html"),src.replace("<script>","<script>"+simulatedStartup).replace("</script>","("+updateBrowserTest.toString()+")("+JSON.stringify(encoded)+");</script>"));
+fs.writeFileSync(path.join(__dirname,"updater-smoke.html"),src.replace("location.reload()","window.reloadCount=(window.reloadCount||0)+1").replace("<script>","<script>"+simulatedStartup).replace("</script>","("+updateBrowserTest.toString()+")("+JSON.stringify(encoded)+");</script>"));

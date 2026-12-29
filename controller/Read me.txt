@@ -15,6 +15,16 @@ If the CPU is already installed, choose Exit without flashing. Keep the computer
 awake and USB connected through readback and reboot. If a transfer fails,
 leave USB connected and use the vendor updater to restore the DAC.
 
+Clean install (experimental, simulated USB20 tests only)
+A normal installation keeps your settings. Export both EQ presets before
+choosing Clean install. Verify the selected firmware and confirm the
+backup and headphones check. After verifying the new firmware, the app
+clears stock and custom settings. The firmware loads its own defaults
+at startup. Keep USB connected and check volume before listening.
+
+Reset web app reloads Pearl Control and discards unsaved edits and the
+selected file. It leaves saved settings on the DAC unchanged.
+
 1. Try demo lets you explore the controls without a device.
 2. Plug in the TRN Black Pearl. Close other DAC utilities.
 3. Select Connect DAC and choose the Black Pearl HID device.
