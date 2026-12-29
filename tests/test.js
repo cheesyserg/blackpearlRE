@@ -12,6 +12,12 @@ async function tests(){
   assert(draft[0].gain===768&&draftDirty,"keep offline draft on connect");
   assert($("level").textContent==="−18","demo level");
   assert($("bands").children.length===10,"ten EQ columns");
+  const visibleBands=()=>[...$("bands").children].filter(el=>!el.hidden);
+  const originalDraft=JSON.stringify(draft);
+  $("skip").click();
+  assert(visibleBands().length===6&&draft.length===10,"six DSP faders, ten stored");
+  $("discard").click();
+  assert(visibleBands().length===10&&JSON.stringify(draft)===originalDraft,"restore Standard draft");
   const fader=$("bands").querySelector('input[type=range]');
   fader.value=4.5;fader.dispatchEvent(new Event("input"));
   assert(draft[0].gain===1152&&!$("saveEq").disabled,"EQ edit");
@@ -167,6 +173,13 @@ async function tests(){
   assert(!$("saveEq").disabled&&draft[0].q===181,"legacy peak enabled");
   $("restoreEq").click();
   assert(!commits.length&&!profiles.length,"read settings or import wrote flash");
+  assert(visibleBands().length===6,"DSP after reconnect");
+  for(const i of [0,2,3,5,7,8,9])draft[i].gain=256;
+  drawEditor();
+  assert(visibleBands().map(el=>[...$("bands").children].indexOf(el)).join()==="0,2,3,5,7,8","skip flat filters");
+  $("skip").click();
+  assert(visibleBands().length===10&&draft[9].gain===256,"hidden bands preserved");
+  $("discard").click();resetEditor();
   $("dre").children[0].click();$("apply").click();await wait();
   assert(commits.length===1&&base.dre===0&&$("message").textContent.includes("choice saved"),"v7 DRE save");
   $("reset").click();$("saveEq").click();await wait();
@@ -194,6 +207,7 @@ async function tests(){
   dev.productName="Black Pearl Extended";
   $("connect").click();await wait();
   assert($("extended").checked&&$("skip").checked&&$("ratePolicy").textContent.includes("384 kHz · 5 bands"),"extended readback");
+  assert(visibleBands().length===5,"five Extended faders");
   assert(!loaded&&!base.peqOn&&$("profileInfo").textContent.includes("Extended PEQ"),"extended starts empty");
   const content=Array.from({length:10},(_,j)=>"Filter: ON PK Fc "+(200+j*100)+" Hz Gain 1 dB Q 1").join("\n");
   window.prompt=()=>"2,4,6,8,10";

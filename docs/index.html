@@ -72,7 +72,6 @@ input[type=number]::-webkit-inner-spin-button{appearance:none}
 .fader input:enabled:hover::-webkit-slider-thumb{border-color:var(--blue);background:#eaf2ff}
 .fader input::-moz-range-thumb{border:2px solid #191e24;background:white;width:20px;height:20px;border-radius:50%}
 .fader input::-moz-range-track{width:6px;background:#d8dde2}
-.strip.inactive{opacity:.58}
 .eqActions{display:flex;flex-direction:column;gap:9px;padding-left:18px;border-left:1px solid var(--line);min-width:138px;justify-content:center}
 .eqActions .row{font-size:12px;margin-top:8px}
 .row,.scale,.summary{justify-content:space-between}
@@ -1129,7 +1128,6 @@ function resetEditor(){
 }
 function drawEditor(){
  const rack=$("bands");
- rack.style.setProperty("--count",draft.length);
  rack.replaceChildren();
  draft.forEach((b,i)=>{
   const strip=document.createElement("div");
@@ -1169,6 +1167,22 @@ function drawEditor(){
  editorState();
 }
 function edited(){draftDirty=true;editorState()}
+// DSP and Standard share ten stored bands. Match the firmware's first
+// non-flat filters, then fill spare columns without moving edited faders.
+function showBands(limit,active){
+ const rack=$("bands"),strips=[...rack.children];
+ const visible=new Set(active.slice(0,limit));
+ const previous=draft.filter((_,i)=>!strips[i].hidden);
+ const fill=previous.length===limit?previous:[];
+ // Spread unused faders across the spectrum for a flat ten-band preset.
+ if(limit===6)for(const i of [0,2,4,6,8,9])if(draft[i])fill.push(draft[i]);
+ for(const band of [...fill,...draft]){
+  if(visible.size>=limit)break;
+  visible.add(band);
+ }
+ rack.style.setProperty("--count",visible.size);
+ strips.forEach((el,i)=>el.hidden=!visible.has(draft[i]));
+}
 function editorState(){
  const limit=bandLimit(),active=draft.filter(b=>b.gain);
  const bypassed=eqBypassed(),locked=busy||bypassed;
@@ -1188,14 +1202,13 @@ function editorState(){
   $("editorHint").textContent=!base.bypass?"Apply to bypass PEQ and effects, or discard to resume editing.":
    !edit.bypass?"Apply to turn off Pure bypass.":"Turn off Pure bypass and apply to edit PEQ.";
  }else $("editorHint").textContent=(draftDirty?"Unsaved edits. ":"")+
- (active.length>limit?"Only the first "+limit+" active bands are plotted and played. ":"")+
+ (limit===6?"Effects mode uses six bands. Standard shows all ten. ":active.length>limit?"Only the first "+limit+" active bands are plotted and played. ":"")+
  (tooLoud?"Shelf boost is limited to +12 dB. ":"")+
  (blocked?"Saving shelves requires v16. Peak filters work on v15. ":"")+
  (base.peqOn?"Turn off Use PEQ and apply before using Save PEQ.":!hasFx?"Preview before attenuation. Edit offline or connect to save.":changes().length?"Apply or discard device changes before saving PEQ.":"Save PEQ replaces the working profile. Enable Use PEQ and apply to listen.");
  $("padNumber").textContent=$("padEdit").value;
  $("padEdit").style.setProperty("--fill",100*Number($("padEdit").value)/18+"%");
- let n=0;
- [...$("bands").children].forEach((el,i)=>el.classList.toggle("inactive",!!draft[i]?.gain&&++n>limit));
+ showBands(limit,active);
  paint();
 }
 function paint(){
