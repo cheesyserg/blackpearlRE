@@ -128,6 +128,7 @@ async function tests(){
   let packets=0,previewWrites=0;
   const volatileBoard=[];
   let levelReads=0,dropReads=0,lateLevel=false,savedReads=0,dropSaved=0,savedWrites=0;
+  let dropBank=0,staleBank=false,bankWrites=0;
   const levelTimes=[];
   const library=Array.from({length:32},()=>new Uint8Array(192));
   let slots=[],commits=[],levels=[0,100];
@@ -171,11 +172,19 @@ async function tests(){
     const v=new DataView(msg.buffer),a=library[msg[4]-128],j=msg[5];
     assert(v.getUint32(39,true)===bankTag&&j<=6,"bank protocol");
     if(msg[0]===1){
+     bankWrites++;
      if(j===6)assert(v.getUint32(7,true)===bankHash(a),"bank digest");
      else a.set(msg.slice(7,39),32*j);
      return;
     }
+    if(dropBank>0){dropBank--;return}
     msg.set(a.slice(32*j,32*j+32),7);v.setUint32(43,bankTag,true);
+    if(staleBank){
+     staleBank=false;
+     const old=msg.slice(),view=new DataView(old.buffer);
+     view.setUint16(57,v.getUint16(57,true)-1,true);old[7]=1;old[8]=88;
+     dev.dispatchEvent(Object.assign(new Event("inputreport"),{reportId:75,data:view}));
+    }
    }else if(msg[1]===31||msg[1]===32){
     const i=msg[4];
     if(msg[0]===1){
@@ -338,6 +347,11 @@ async function tests(){
   dropReads=1;
   $("refresh").click();await wait();
   assert(device?.opened&&!volumeReadBlocked&&!$("dacLevel").disabled&&base.dacLevel===-50.5&&!dropReads,"recover saved and preview reads");
+  const previousBankWrites=bankWrites;
+  dropBank=3;$("refresh").click();await wait();
+  assert(device?.opened&&bankIssue&&$("bankSave").disabled&&!$("dacLevel").disabled&&!$("refresh").disabled,"bank outage is isolated");
+  dropBank=1;staleBank=true;$("refresh").click();await wait();
+  assert(device?.opened&&!bankIssue&&!dropBank&&!staleBank&&!bankNames[0]&&!$("bankSave").disabled&&bankWrites===previousBankWrites,"retry bank reads and reject stale replies");
   const initialWrites=writes,initialPreview=previewWrites,initialCommits=commits.length;
   for(let i=0;i<100;i++)change("dacLevel",-40-i%19);
   change("dacLevel",-55);
@@ -369,8 +383,9 @@ async function tests(){
   for(let j=0;j<100;j++)editFifth(j%12);
   editFifth(-3);await sleep(100);
   assert(packets===startPackets,"PEQ drag must not send HID packets");
-  $("bankSlot").value="12";selectSlot();$("bankName").value="Extended edit";
+  $("bankSlot").value="12";selectSlot();$("bankName").value="Extended edit";dropBank=1;
   $("bankSave").click();await wait();
+  assert(!dropBank&&bankWrites===previousBankWrites+7,"retry readback without repeating writes");
   const storedFive=unpackPreset(library[12]);
   assert(storedFive.bands.length===5&&storedFive.bands[4].gain===-768&&storedFive.fx.skip===2,"edit and save active Extended over HID");
   $("restoreEq").click();

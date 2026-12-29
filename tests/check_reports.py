@@ -80,6 +80,9 @@ console.log(JSON.stringify(Array.from({length:32},(_,slot)=>{
  return [[...data],Array.from({length:7},(_,i)=>[...bankPacket(slot,i,data)]),Array.from({length:6},(_,i)=>[...bankPacket(slot,i)])];
 })))
 """)
+probe=bank[0][2][0].copy()
+probe[57:59]=[0xab,0xcd]
+assert send(probe)[57:59]==[0xab,0xcd]
 def read_slot(i):
     return sum([send(r)[7:39] for r in bank[i][2]],[])
 assert not any(read_slot(31))

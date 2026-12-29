@@ -576,10 +576,11 @@ function unpackPreset(a){
  if(packPreset(p).some((b,i)=>b!==a[i]))throw Error("Unsupported preset data.");
  return p;
 }
-function bankPacket(slot,chunk,data){
+function bankPacket(slot,chunk,data,sequence=0){
  if(!Number.isInteger(slot)||slot<0||slot>=32||!Number.isInteger(chunk)||chunk<0||chunk>(data?6:5))throw Error("Invalid preset address.");
  const a=profilePacket(128+slot),v=new DataView(a.buffer);
  a[5]=chunk;v.setUint32(39,bankTag,true);
+ if(!data)v.setUint16(57,sequence,true);
  if(data){
   a[0]=1;
   if(chunk===6)v.setUint32(7,bankHash(data),true);
@@ -588,7 +589,8 @@ function bankPacket(slot,chunk,data){
  return a;
 }
 let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},simulation={};
-let demoSlots=[];
+let demoSlots=[],bankSequence=0,bankIssue="";
+class BankReadError extends Error {}
 let hasExtendedPreview=false,hasPreview=false,hasBank=false,bankNames=[],demoBank=[];
 const slotIndex=()=>Number($("bankSlot").value);
 for(let i=0;i<32;i++)$("bankSlot").add(new Option("",String(i)));
@@ -597,43 +599,67 @@ function selectSlot(){
  renderBank();
 }
 function renderBank(){
- const ready=hasBank&&hasFx&&!volumeReadBlocked&&!busy&&base.play!==undefined;
+ const ready=hasBank&&!bankIssue&&hasFx&&!volumeReadBlocked&&!busy&&base.play!==undefined;
  const filled=!!bankNames[slotIndex()];
  for(const [i,option] of Array.from($("bankSlot").options).entries())
-  option.textContent=String(i+1).padStart(2,"0")+" · "+(bankNames[i]||"Empty");
+  option.textContent=String(i+1).padStart(2,"0")+" · "+(bankIssue?"Unavailable":bankNames[i]||"Empty");
  for(const id of ["bankSlot","bankName","bankSave","bankImport","bankFile"])$(id).disabled=!ready;
  for(const id of ["bankLoad","bankRename","bankCopy","bankExport"])$(id).disabled=!ready||!filled;
- $("bankHint").textContent=!hasBank?"Connect a v18 DAC or try the demo to use 32 slots.":
-  (demo?"Temporary demo slots. ":"")+"Presets include PEQ, effects, Pure bypass and playback mode. Volume and DRE stay separate.";
+ $("bankHint").textContent=bankIssue||(!hasBank?"Connect a v18 DAC or try the demo to use 32 slots.":
+  (demo?"Temporary demo slots. ":"")+"Presets include PEQ, effects, Pure bypass and playback mode. Volume and DRE stay separate.");
 }
 $("bankSlot").onchange=selectSlot;
 $("bankName").oninput=e=>{
  const chars=[...e.target.value];
  if(chars.length>16)e.target.value=chars.slice(0,16).join("");
 };
+async function readBankChunk(token,i,j){
+ // Only GETs are retried. Never replay staging writes or a flash commit.
+ for(const delay of [30,120,300]){
+  await sleep(delay);check(token);
+  const request=bankPacket(i,j,undefined,hasExtendedPreview?++bankSequence:0);
+  try{
+   const result=await exchangeOnce("bank",undefined,request,650);
+   check(token);
+   return result;
+  }catch(error){
+   if(error.name!=="TimeoutError")throw error;
+  }
+ }
+ check(token);
+ bankIssue="Could not verify preset slot "+(i+1)+", block "+(j+1)+". Use Read settings to reload the slots.";
+ throw new BankReadError(bankIssue);
+}
 async function bankRead(token,i,directory=false){
  if(demo)return demoBank[i]?.slice()||new Uint8Array(192);
  const data=new Uint8Array(192);
  for(let j=0;j<6;j++){
   check(token);
-  data.set(await exchange("bank",undefined,bankPacket(i,j)),32*j);
-  await sleep(12);check(token);
+  data.set(await readBankChunk(token,i,j),32*j);
   if(directory&&data[0]<32*(j+1))break;
  }
  return data;
 }
 async function readNames(token){
  if(!hasBank)return;
- note("Reading DSP preset names…");
- for(let i=0;i<32;i++){
-  const data=await bankRead(token,i,true);
-  check(token);
-  bankNames[i]=data[0]?new TextDecoder().decode(data.slice(1,1+data[0])):"";
+ const names=[];
+ try{
+  for(let i=0;i<32;i++){
+   note("Reading DSP preset names… "+(i+1)+"/32");
+   const data=await bankRead(token,i,true);
+   check(token);
+   names[i]=data[0]?new TextDecoder().decode(data.slice(1,1+data[0])):"";
+  }
+  bankNames=names;bankIssue="";
+ }catch(error){
+  if(!(error instanceof BankReadError))throw error;
+  bankNames=[];
  }
  selectSlot();
 }
 async function storePreset(token,i,data){
  check(token);
+ if(bankIssue)throw new BankReadError(bankIssue);
  if(!demo&&!confirm((bankNames[i]?"Replace slot "+(i+1)+" · "+bankNames[i]:"Save to slot "+(i+1))+"? Pause playback first."))return;
  note("Saving slot "+(i+1)+"…");
  if(demo)demoBank[i]=data.slice();
@@ -741,6 +767,7 @@ async function finishRecall(token){
  pendingRecall=null;
  if(!request)return;
  const {i,mode,data}=request;
+ if(bankIssue)return note(bankIssue,true);
  if(!hasBank||base.skip!==mode)return note("Playback mode differs. Preset recall cancelled.",true);
  const current=await bankRead(token,i);
  check(token);
@@ -796,6 +823,7 @@ function onInput(e){
  }
  if(r.key==="version")hasBank=d.getUint32(59,true)===bankTag;
  if(r.key==="bank"){
+  if(hasExtendedPreview&&d.getUint16(57,true)!==r.sequence)return;
   if(d.getUint32(43,true)!==bankTag||d.getUint8(4)!==r.request[4]||d.getUint8(5)!==r.request[5])return;
   return r.finish(null,new Uint8Array(d.buffer,d.byteOffset+7,32).slice());
  }
@@ -852,7 +880,7 @@ async function exchangeOnce(k,v,custom,timeout=2000){
  return new Promise((resolve,reject)=>{
   const sequence=volumeKey(k)&&hasExtendedPreview?(++levelSequence&65535):0;
   if(sequence)new DataView(request.buffer).setUint16(7,sequence,true);
-  const r={key:k,request,sequence,finish(err,val){
+  const r={key:k,request,sequence:k==="bank"?new DataView(request.buffer).getUint16(57,true):sequence,finish(err,val){
    if(pending!==r)return;
    clearTimeout(timer);pending=null;
    if(err)reject(err);else resolve(val);
@@ -1098,7 +1126,7 @@ $("down").onclick=()=>stepBy(-1);
 $("balance").onclick=()=>{change("left",0);change("right",0)};
 $("discard").onclick=()=>discardPreview(()=>{edit={...base};render();note("Pending changes discarded.")});
 function closeSession(){
- volumeReadBlocked=false;
+ bankIssue="";volumeReadBlocked=false;
  session++;
  clearPreview();
  hasExtendedPreview=hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
@@ -1119,6 +1147,7 @@ async function run(task){
  }
  catch(e){
   if(session===token){
+   if(e instanceof BankReadError&&device?.opened)return note(e.message,true);
    if(keepLevelSession(e))return;
    const error=e.message||String(e);
    closeSession();note(error,true);
@@ -1171,6 +1200,7 @@ async function readAll(token,discardDraft=false){
   resetEditor();
  }else if(!selectDraft()&&!draftDirty)resetEditor();
  volumeReadBlocked=false;
+ if(bankIssue)return note(bankIssue,true);
  const outside=Object.keys(fields).filter(k=>k in base&&!valid(k,base[k]));
  note(live.size?"Unsaved device preview detected. Apply changes to save or Discard to restore.":outside.length?"Outside standard steps. Original values kept until edited: "+outside.join(", "):demo?"Demo only. No device is connected.":"Settings read from the DAC.");
 }

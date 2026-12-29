@@ -18,6 +18,8 @@ The latest v19 preview also applies **Status LED**, **DRE**, **Pure bypass** and
 
 During a drag, Pearl Control combines repeated preview changes. In Independent mode, it spaces volume writes at least 70 ms apart and verifies the final position when movement stops. A missed reply triggers one more read without repeating the write. Connection, refresh and Apply also retry missing volume reads, up to three attempts total. Linked mode skips the independent slider read. If verification fails, the controller keeps the session open and blocks settings changes until a successful refresh. Check the level before listening. **Read settings** discards pending edits and restores the prior level. PEQ faders update the browser graph locally and send no HID reports while moving.
 
+Pearl Control retries a missing preset block up to twice without repeating any writes. If all three reads time out, the message identifies the slot and block. The preset bank stays unavailable until **Read settings** succeeds. Other controls remain available. If this happened during a save, check the slot before saving again because the DAC may already have stored it.
+
 | PCM filter | Response |
 | --- | --- |
 | 1 · FAST-LL | Fast, low latency |
