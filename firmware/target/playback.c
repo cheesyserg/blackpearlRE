@@ -42,21 +42,29 @@ AT(begin_play) void begin_play(u32 play,u32 fmt)
     else if (!pending) BYTE(play+40)=1;
 }
 
-AT(play_helpers) static void check_silence(u32 p,u32 samples)
+AT(play_helpers) static u32 check_silence(u32 p,u32 samples)
 {
     if (!is_silence(p,samples*sizeof(u32),MODE)) {
         QUIET_TICKS=0;
         SILENT=0;
     } else {
+        /* A resumed USB stream may start with zero packets. Use them to
+           request PCM setup without spending the queue on leading zeros.
+           Once any signal is buffered, retain every following pause. */
+        if (!MODE && BYTE(PLAY+52) && p==RING && REG(PLAY)!=1) {
+            if (!START) START=255;
+            if (START==255) return 1;
+        }
         u32 short_wait=START==2;
         u32 threshold=short_wait ? 250 : 3000;
         if (HIGH_SPEED) threshold*=8;
         if (QUIET_TICKS!=threshold) QUIET_TICKS++;
         else if (short_wait && !SILENT) SILENT=1;
         else if (!short_wait && SILENT==1) SILENT=2;
-        return;
+        return 0;
     }
     if (!START || START==254) begin_play(PLAY,FORMAT);
+    return 0;
 }
 
 extern void effects_pcm(u32,u32);
@@ -115,58 +123,69 @@ AT(play_init) static void init_rx(u32 ep)
     rx_command(HALF(USB+22)|0x90);
 }
 
-/* While the converters start, freeze the producer at half a ring and
-   queue the following processed words. Once running, replace each oldest
-   word with the incoming word. This keeps USB and DMA in step even when
-   packet sizes alternate. The next priming cycle drops the old tail. */
-enum { EXTRA_WORDS=12800 };
-static u32 extra[EXTRA_WORDS] __attribute__((section(".pcm_queue")));
+/* The regular 4,800-word ring plus the largest expanded USB packet
+   ends below 0x10d000. Use the rest of the playback allocation, stopping
+   before the capture priming buffer. The second bank is linker-reserved. */
+enum { BANK_WORDS=12800, SPILL=0x10d000, SPILL_WORDS=12288,
+       EXTRA_WORDS=BANK_WORDS+SPILL_WORDS };
+_Static_assert(RING+RING_BYTES+2*3072<=SPILL, "USB wrap overlaps queue");
+_Static_assert(SPILL+4*SPILL_WORDS<=GP(0x126b4), "queue overlaps capture");
+static u32 extra[BANK_WORDS] __attribute__((section(".pcm_queue")));
 static u32 queued __attribute__((section(".pm_state")));
 static u32 oldest __attribute__((section(".pm_state")));
+static u32 lead __attribute__((section(".pm_state")));
 
-AT(pm_push) static void queue_pcm(u32 p,u32 count)
+static inline u32 *slot(u32 i)
 {
-    if (queued+count>EXTRA_WORDS) return; /* Preserve the opening on overrun. */
-    for (unsigned i=0;i<count;i++) extra[queued+i]=REG(p+4*i);
-    queued+=count;
+    return i<BANK_WORDS ? extra+i : (u32 *)SPILL+(i-BANK_WORDS);
+}
+
+AT(pm_push) static void queue_pcm(u32 p,u32 count,u32 silence)
+{
+    u32 end=queued;
+    for (unsigned i=0;i<count;i++) {
+        *slot(end++)=REG(p+4*i);
+        if (silence) REG(p+4*i)=0;
+    }
+    queued=end;
 }
 AT(pm_swap) static void exchange_pcm(u32 p,u32 count)
 {
     u32 index=oldest;
     for (unsigned i=0;i<count;i++) {
+        u32 *word=slot(index);
         u32 incoming=REG(p+4*i);
-        REG(p+4*i)=extra[index];
-        extra[index]=incoming;
+        REG(p+4*i)=*word;
+        *word=incoming;
         if (++index==queued) index=0;
     }
     oldest=index;
 }
-/* Put up to 8 ms of zeros ahead of the first PCM packet, inside the
-   existing half-ring priming target. Move backwards for overlapping data.
-   Count stereo frames first so padding cannot exchange left and right. */
-AT(pcm_lead) static void prime_pcm(u32 count)
-{
-    unsigned frames=REG(FORMAT)/125;
-    unsigned words=2*(frames<960 ? frames : 960);
-    for (unsigned i=count;i;i--)
-        REG(RING+4*(words+i-1))=REG(RING+4*(i-1));
-    for (unsigned i=0;i<words;i++) REG(RING+4*i)=0;
-    CURSOR=words*WIDTH;
-}
 
+/* Count silence actually written to the output ring, never time spent
+   waiting for the codec. Keep whole stereo packets, including at 44.1k. */
+AT(pcm_lead) static void prime_pcm(void)
+{
+    queued=oldest=0;
+    lead=START ? (REG(FORMAT)*2*32)/1000 : 0;
+}
 AT(pm_queue) static u32 stage_pcm(u32 p,u32 count)
 {
     if (BYTE(PLAY+52)) {
-        if (p==RING) {
-            queued=oldest=0;
-            if (START) prime_pcm(count);
-        }
+        if (p==RING) prime_pcm();
         if (p>=RING+2400*4 && REG(PLAY)!=1) {
-            queue_pcm(p,count);
+            if (queued+count<=EXTRA_WORDS) queue_pcm(p,count,0);
             return 1;
         }
     }
-    if (queued) exchange_pcm(p,count);
+    if (lead && queued+count<=EXTRA_WORDS) {
+        queue_pcm(p,count,1);
+        lead=lead>count ? lead-count : 0;
+    } else {
+        /* Prefer a shorter lead-in over dropping a packet on a late wake. */
+        lead=0;
+        if (queued) exchange_pcm(p,count);
+    }
     return 0;
 }
 
@@ -193,8 +212,8 @@ AT(receive7) void receive7(u32 ep,u32 init)
             if (!START && !MODE && BYTE(PLAY+52)) CURSOR=0;
             u32 p=RING+4*(CURSOR/width), samples=n/width;
             receive_samples(ep,RING,n,PLAY,width);
-            check_silence(p,samples);
-            if (MODE==0) {
+            if (check_silence(p,samples)) n=0;
+            else if (MODE==0) {
                 effects_pcm(p,samples);
                 if (stage_pcm(p,samples)) n=0;
             }

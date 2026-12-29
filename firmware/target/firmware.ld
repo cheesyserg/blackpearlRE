@@ -36,7 +36,7 @@ SECTIONS {
     .pcm_a 0x480021ac : { *(.pcm_a) } > FLASH
     .pcm_b 0x480021d4 : { *(.pcm_b) } > FLASH
     .pcm_gain 0x480021fc : { *(.pcm_gain) } > FLASH
-    .filter_load 0x4800222c : { *(.filter_load) *(.settings_valid) *(.filter_data) *(.gain_write) *(.pm_push) } > FLASH
+    .filter_load 0x4800222c : { *(.filter_load) *(.settings_valid) *(.filter_data) *(.gain_write) } > FLASH
     .dsd_setup 0x480023d0 : { *(.dsd_setup) } > FLASH
     .output_setup 0x48002408 : { *(.output_setup) } > FLASH
     .dsd_a 0x48002468 : { *(.dsd_a) } > FLASH
@@ -83,7 +83,7 @@ SECTIONS {
     .init_ports 0x480043e0 : { *(.init_ports) *(.control_defaults) *(.rate_switch) } > FLASH
     .descriptors_full 0x48004554 : { *(.descriptors_full) *(.port_defaults) *(.rodata) *(.rodata.cst*) } > FLASH
     .control_a 0x4800501c : { *(.control_a) *(.profile_commit) *(.dre_bus) *(.audio_payload) } > FLASH
-    .build_playback 0x48005468 : { *(.build_playback) *(.profile_read) *(.profile_helpers) *(.dre_report) *(.pm_swap) } > FLASH
+    .build_playback 0x48005468 : { *(.build_playback) *(.profile_read) *(.profile_helpers) *(.dre_report) *(.pcm_lead) } > FLASH
     .build_duplex 0x4800596c : { *(.build_duplex) *(.profile_valid) *(.profile_slot) *(.sin_kernel_body) *(.feedback_body) *(.play_init) *(.capture_transfer) } > FLASH
     .build_hid 0x48006080 : { *(.build_hid) *(.v_harm) } > FLASH
     .descriptors_high 0x48006150 : { *(.descriptors_high) *(.fx_reset) } > FLASH
@@ -259,7 +259,7 @@ SECTIONS {
     .process_audio 0x6c8 : AT(ram_load+0x6c8) { *(.process_audio) *(.config_body) } > CODE
     .service_play 0x868 : AT(ram_load+0x868) { *(.service_play) *(.wake_body) *(.enter_body) } > CODE
     .check_play 0xaac : AT(ram_load+0xaac) { *(.check_play) } > CODE
-    .service_bus 0xbbc : AT(ram_load+0xbbc) { *(.service_bus) } > CODE
+    .service_bus 0xbbc : AT(ram_load+0xbbc) { *(.service_bus) *(.flash_begin) } > CODE
     .service_capture 0xd0c : AT(ram_load+0xd0c) { *(.service_capture) *(.load_levels_body) } > CODE
     .service_feedback 0xd88 : AT(ram_load+0xd88) { *(.service_feedback) *(.init_settings_body) } > CODE
     .check_sample_event 0xe5c : AT(ram_load+0xe5c) { *(.check_sample_event) } > CODE
@@ -280,7 +280,7 @@ SECTIONS {
     .poll 0x1188 : AT(ram_load+0x1188) { *(.poll) } > CODE
     .exception_handler 0x12e0 : AT(ram_load+0x12e0) { *(.exception_handler) } > CODE
     .output_dma 0x12ec : AT(ram_load+0x12ec) { *(.output_dma) *(.clock_body) } > CODE
-    .dma_irq 0x13ac : AT(ram_load+0x13ac) { *(.dma_irq) *(.pcm_lead) } > CODE
+    .dma_irq 0x13ac : AT(ram_load+0x13ac) { *(.dma_irq) *(.pm_swap) } > CODE
     .enable_eq 0x1554 : AT(ram_load+0x1554) { *(.enable_eq) } > CODE
     .eq_enabled 0x155c : AT(ram_load+0x155c) { *(.eq_enabled) } > CODE
     .run_band 0x1564 : AT(ram_load+0x1564) { *(.run_band) } > CODE
@@ -318,7 +318,7 @@ SECTIONS {
     .dre_state 0x33c8 : AT(ram_load+0x33c8) { *(.dre_state) *(.vol_state) } > CODE
     .uac2_entry 0x33d4 : AT(ram_load+0x33d4) { *(.uac2_entry) *(.uac2_out) } > CODE
     .uac2_in 0x3484 : AT(ram_load+0x3484) { *(.uac2_in) *(.stereo_body) *(.swap_body) } > CODE
-    .transmit_b 0x3870 : AT(ram_load+0x3870) { *(.transmit_b) *(.apply_setting_impl) *(.body8_impl) *(.unpack_capture) *(.next_length) *(.fx_state) } > CODE
+    .transmit_b 0x3870 : AT(ram_load+0x3870) { *(.transmit_b) *(.apply_setting_impl) *(.body8_impl) *(.unpack_capture) *(.next_length) *(.fx_state) *(.pm_push) } > CODE
     .capture_level 0x3e34 : AT(ram_load+0x3e34) { *(.capture_level) *(.capture_pack_impl) *(.v_bass) } > CODE
     .capture_pack 0x4028 : AT(ram_load+0x4028) { *(.capture_pack) } > CODE
     .body21 0x4060 : AT(ram_load+0x4060) { *(.body21) } > CODE
@@ -341,8 +341,8 @@ SECTIONS {
     .init_multiplier 0x4574 : AT(ram_load+0x4574) { *(.init_multiplier) } > CODE
     .dispatch_event 0x45cc : AT(ram_load+0x45cc) { *(.dispatch_event) *(.profile_change) *(.rate_policy) *(.bank_commit) } > CODE
     .read_chunk 0x46f8 : AT(ram_load+0x46f8) { *(.read_chunk) } > CODE
-    .event_defaults 0x477c : AT(ram_load+0x477c) { *(.event_defaults) } > CODE
-    .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.flash_begin) *(.flash_end) *(.pm_queue) } > CODE
+    .event_defaults 0x477c : AT(ram_load+0x477c) { *(.event_defaults) *(.flash_end) } > CODE
+    .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.pm_queue) } > CODE
     .restore_controls 0x49a4 : AT(ram_load+0x49a4) { *(.restore_controls) *(.save_record) } > CODE
     .store_controls 0x4a50 : AT(ram_load+0x4a50) { *(.store_controls) *(.poll_end_impl) } > CODE
     .save_board 0x4afc : AT(ram_load+0x4afc) { *(.save_board) *(.recovery_identity) } > CODE
