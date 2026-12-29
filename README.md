@@ -1,6 +1,6 @@
 # TRN Black Pearl firmware
 
-[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v17](https://github.com/cheesyserg/blackpearlRE/releases/tag/v17) · [Firmware internals](firmware/target/README.md)
+[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v18](https://github.com/cheesyserg/blackpearlRE/releases/tag/v18) · [Firmware internals](firmware/target/README.md)
 
 Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with two CS43131 converters. The firmware is based on Black Pearl 0.5 and runs the audio processing on the dongle. Once settings are saved, the browser can be closed.
 
@@ -8,7 +8,7 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 ## v18 DSP presets
 
-Open [the v18 controller](docs/index.html) locally in Edge or Chrome. **Try demo** uses temporary slots. Device storage requires [the v18 BIN](docs/firmware/Black-Pearl-0.5-v18-presets.bin). This branch has been tested in simulation only. The published site and latest release may still be older.
+Open [Pearl Control v18](https://cheesyserg.github.io/blackpearlRE/?v=18) in Edge or Chrome. **Try demo** uses temporary slots. Device storage requires [the v18 BIN](docs/firmware/Black-Pearl-0.5-v18-presets.bin). The firmware and controller have been tested in simulation only.
 
 Choose one of 32 slots on the DSP page. Enter up to 16 characters, pause
 playback and click Save to slot. This stores the PEQ editor, headroom,
@@ -47,7 +47,7 @@ Save to slot stores a named snapshot separately from startup settings.
 
 ## Updating firmware
 
-[Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). The v17 firmware and updater were tested in simulation. **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
+[Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
 
 1. Pause playback, disconnect headphones, connect one Black Pearl directly to USB and close any other updater or control apps. Use desktop Chrome or Edge.
 2. Select **Get latest release** or **Open BIN**. Online downloads are compared against the GitHub Release SHA-256 digest. For local files, check the displayed digest against a trusted copy.
