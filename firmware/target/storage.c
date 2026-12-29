@@ -70,18 +70,13 @@ AT(init_events) int init_events(u32 p)
         for(u32 i=0xad0;i<0xbb2;i+=2) HALF(p+i)=HALF(q+i);
     return 0;
 }
-/* Board record bytes 37..39 were reserved. Require a tag on older images. */
-volatile u8 power_policy __attribute__((section(".pm_state")))=0;
 AT(restore_controls) void restore_controls(u32 p,u32 q)
 {
     for(u32 i=5;i<=32;i++) if(i!=8 && (i<20 || i>=24)) BYTE(p+i)=BYTE(q+4+i);
-    unsigned policy=BYTE(q+37)-0xa0u;
-    power_policy=policy<=2 ? policy : 0;
 }
 AT(store_controls) void store_controls(u32 p,u32 q)
 {
     for(u32 i=5;i<=32;i++) if(i!=8 && (i<20 || i>=24)) BYTE(q+4+i)=BYTE(p+i);
-    BYTE(q+37)=0xa0+power_policy;
 }
 AT(save_board) void save_board(u32 p) { save_record(1,BOARD,p,40); }
 AT(load_board) void load_board(u32 p)

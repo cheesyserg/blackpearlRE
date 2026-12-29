@@ -12,9 +12,7 @@ The [local controller](docs/index.html) and [v19 firmware](docs/firmware/Black-P
 
 Pause playback and unplug headphones before changing topology. Under **Device**, selecting a filter or topology updates RAM and can briefly restart playback. **Apply changes** saves the choice. **Discard** restores the previous setting. These controls stay separate from DSP preset slots. Older firmware requires **Apply changes** to switch.
 
-Under **Device → PCM power management**, choose how long to keep the converters ready after a PCM stream stops. **Normal** powers down on stop. **Extended standby** holds them for five seconds. **Always active** keeps them ready while USB is awake and consumes more idle power. A format, routing or hardware setting change can still require reinitialization. **Apply changes** saves the policy separately from DSP presets. Allow a few seconds for the board settings write before disconnecting.
-
-v19 checks for PCM on the first non-silent packet and buffers the opening during converter startup. The effects ramps are unchanged. The queue is finite, and timing and analog output still need testing on real hardware.
+The current v19 preview uses normal idle power behavior. It ignores the standby setting from earlier previews. When PCM playback restarts, a short silent lead-in gives the output time to settle while the first audio samples stay buffered. The effects fades are unchanged. The startup queue is finite, and timing and analog output still need testing on real hardware.
 
 During a drag, Pearl Control combines repeated preview changes and verifies one HID request at a time. PEQ faders update the browser graph locally and send no HID reports while moving.
 
@@ -178,7 +176,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
-| `Black-Pearl-0.5-v19-preview.bin` | `55818553eb5dc558b045f71abdf7dedd7fd41e5947ab3e604a76656f888e3ba5` |
+| `Black-Pearl-0.5-v19-preview.bin` | `6ff77014b95f1950fa4b95841c14f9e766d511f8b46199be62d174ab79b91f23` |
 | `Black-Pearl-0.5-v18-presets.bin` | `353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222` |
 | `Black-Pearl-0.5-v17-dre.bin` | `53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad` |
 | `Black-Pearl-0.5-v16-shelves.bin` | `647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311` |

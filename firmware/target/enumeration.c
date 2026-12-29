@@ -102,18 +102,15 @@ AT(pm_status) void pcm_status(u32 ready)
 AT(play_alt) void playback_alt(u32 alt)
 {
     if (!alt) {
-        if (REG(PLAY)==1) idle_pcm(PLAY);
         REG(PLAY+44)=0;
         BYTE(PLAY+40)=0;
         REG(PLAY+48)=0;
         ((void (*)(u32))REG(GP(-0x568)))(1);
     } else {
-        if (REG(PLAY)==PCM_HELD && alt==4) REG(PLAY)=2;
         if (alt==4) REG(PLAY+44)=2;
         if (alt<=4) {
             u32 bits=alt==1 ? 16 : alt==2 ? 24 : 32;
             if (REG(FORMAT+4)!=bits) {
-                if (REG(PLAY)==PCM_HELD) REG(PLAY)=2;
                 REG(FORMAT+4)=bits;
                 REG(PLAY+4)=1;
             }

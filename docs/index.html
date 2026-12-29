@@ -276,11 +276,6 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <button value="0">Class AB</button><button value="1">Class H</button>
 </div>
 <p class="hint" id="ampHelp">Class AB uses fixed supply rails. Class H adjusts them with the signal. Pause playback and unplug headphones before switching.</p>
-<div id="powerRow" hidden>
-<label for="power">PCM power management</label>
-<select id="power" disabled><option value="0">Normal</option><option value="1">Extended standby · 5 seconds</option><option value="2">Always active</option></select>
-<p class="hint">Extended standby keeps the DACs ready for five seconds after playback stops. Always active keeps them ready until suspend or reconfiguration and uses more power. Apply changes to save.</p>
-</div>
 <div class="row" style="flex-wrap:wrap"><div><h2>Dynamic range enhancement</h2>
 <small>Experimental · PCM playback only</small></div>
 <div id="dre" class="filters" style="margin:0;min-width:220px" role="group" aria-label="DRE">
@@ -342,7 +337,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fields={
  independent:[34,0,1,1],dacLevel:[34,-60,0,.5],
  play:[3,-60,0,1],capture:[2,-30,0,1.5],left:[22,-12,0,.5],right:[22,-12,0,.5],
- power:[35,0,2,1],filter:[17,1,5,1],led:[24,0,1,1],route:[25,0,1,1],mode:[29,0,1,1],dre:[30,0,1,1],
+ filter:[17,1,5,1],led:[24,0,1,1],route:[25,0,1,1],mode:[29,0,1,1],dre:[30,0,1,1],
  bypass:[31,0,1,1],
  tube:[31,0,100,1],
  bass:[31,1,250,1],
@@ -491,7 +486,6 @@ function valid(k,v){
  return Number.isFinite(v)&&v>=min&&v<=max&&Number.isInteger((v-min)/step);
 }
 function encode(k,v){
- if(k==="power")return boardPacket(k,v);
  const write=v!==undefined;
  if(write&&!valid(k,v))throw Error("Unsupported setting value");
  const data=new Uint8Array(63), view=new DataView(data.buffer);
@@ -524,9 +518,9 @@ function encode(k,v){
 const previewTag=0x01565250;
 const boardKey=k=>k==="filter"||k==="mode";
 function boardPacket(k,v){
- if(!boardKey(k)&&k!=="power"||v!==undefined&&!valid(k,v))throw Error("Invalid device preview.");
+ if(!boardKey(k)||v!==undefined&&!valid(k,v))throw Error("Invalid device preview.");
  const a=new Uint8Array(63);
- a[0]=v===undefined?128:1;a[1]=35;a[2]=2;a[4]=k==="power"?2:Number(k==="mode");
+ a[0]=v===undefined?128:1;a[1]=35;a[2]=2;a[4]=Number(k==="mode");
  if(v!==undefined)a[3]=v-Number(k==="filter");
  new DataView(a.buffer).setUint32(27,previewTag,true);
  return a;
@@ -592,7 +586,7 @@ function bankPacket(slot,chunk,data){
 }
 let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},simulation={};
 let demoSlots=[];
-let hasPower=false,hasPreview=false,hasBank=false,bankNames=[],demoBank=[];
+let hasPreview=false,hasBank=false,bankNames=[],demoBank=[];
 const slotIndex=()=>Number($("bankSlot").value);
 for(let i=0;i<32;i++)$("bankSlot").add(new Option("",String(i)));
 function selectSlot(){
@@ -787,7 +781,6 @@ function onInput(e){
  const d=e.data,r=pending;
  if(!r||e.target!==device||e.reportId!==ID||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==r.request[1])return;
  if(r.request[1]===22&&d.getUint8(3)!==r.request[3])return;
- if(r.key==="version")hasPower=d.getUint32(35,true)===0x01394d50;
  if(r.key==="version")hasPreview=d.getUint32(31,true)===previewTag;
  if(r.request[1]===35){
   if(d.getUint32(31,true)!==previewTag||d.getUint8(4)!==r.request[4])return;
@@ -859,7 +852,6 @@ function render(){
  $("refresh").disabled=!active||busy;
  $("version").textContent=base.version?"FW "+base.version+(hasShelves&&!demo?" · Shelf EQ":""):"USB DAC";
  $("apply").disabled=$("discard").disabled=!ready||!dirty;
- $("powerRow").hidden=!hasPower;
  $("previewHint").textContent=hasPreview?"Filter and amplifier changes preview immediately. Apply changes to save, or Discard to restore.":ready?"Filter and amplifier changes require Apply on this firmware.":"Connect to check live preview support.";
  $("apply").textContent=demo?"Apply in demo":"Apply changes";
  for(const k of Object.keys(fields)){
@@ -1032,7 +1024,7 @@ $("discard").onclick=()=>discardPreview(()=>{edit={...base};render();note("Pendi
 function closeSession(){
  session++;
  clearPreview();
- hasPower=hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
+ hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
  const old=device;
  if(pending)pending.finish(Error("Disconnected"));
  suggested=null;hasShelves=hasVolume=false;hasFx=false;loaded=rate=0;peaks=[];profileName="";hasDre=false;dreStatus=dreMask=0;device=null;busy=demo=false;base={};edit={};
@@ -1073,7 +1065,6 @@ async function readAll(token,discardDraft=false){
  const fresh={};
  for(const k of ["version",...Object.keys(fields)]){
   check(token);note("Reading "+k+"…");
-  if(k==="power"&&!hasPower)continue;
   if(volumeKey(k)&&!hasVolume)continue;
   if(k==="dre"&&!demo&&!hasDre||fxKeys.includes(k)&&!hasFx)continue;
   fresh[k]=await exchange(k);
@@ -1123,7 +1114,7 @@ $("demo").onclick=()=>{
  if(demo)return discardPreview(closeSession);
  pendingRecall=null;
  loaded=0;peaks=[];profileName="";suggested=null;
- demoSlots=[];hasPower=hasPreview=hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={power:0,independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
+ demoSlots=[];hasPreview=hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
 };
 async function writeProfile(token,data,recall=false){
@@ -1152,7 +1143,6 @@ $("apply").onclick=()=>{
  const nextOutput=separateOutputs()?outputs[edit.skip]:"TE-C";
  const reconnect=separateOutputs()?"Pause playback and unplug headphones. Windows may use a different volume for "+nextOutput+". Select it after USB reconnects, check its volume, then click Connect DAC.":(edit.skip<base.skip?"Set the Windows playback format for Headphones (TE-C) to 48 or 96 kHz first. Keeping a higher rate can stop audio. ":"")+"Pause playback. USB will reconnect. Click Connect DAC again after Windows detects it.";
  if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>
-  k==="power"?"PCM power management   "+$("power").options[edit.power].text:
   k==="mode"?"Amplifier topology   "+ampNames[base.mode]+" → "+ampNames[edit.mode]:
   k==="filter"?"PCM filter   "+pcmFilters[base.filter-1][0]+" → "+pcmFilters[edit.filter-1][0]:
   k==="dre"?"DRE (experimental, both DACs)   "+(dreNames[base[k]]??"Legacy setting")+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["peqOn","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
@@ -1470,7 +1460,9 @@ const PearlFirmware=(()=>{
   [0x9f6d3b,{version:14,sha:"8135cf69f6e546f5c6900cdad6fbc5004ef0df94a360f98418fe93f88d681c0a"}],
   [0xa0caeb,{version:15,sha:"fb35167c0033929daad7fa21aa5ee1cf14de0bd638e3b84322b0a3cf3c4e2c74"}],
   [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}],
+  [0xa41747,{version:19,sha:"04c6410122961737fdf75a66ed65efbc87e794e3ade94eb18cc5d2a42f169d8a"}],
   [0xa4cd5b,{version:19,sha:"0d9e9a943c0a08094959af09e8065bb2141fc7742421b9a5ec6f4fcd987e5dce"}],
+  [0xa2dd1b,{version:19,sha:"a420eeb3c68bfec2ce1f08fca8ca4b3d2dc355e10c0f505f7bf9261c70a42654"}],
   [0xa24303,{version:18,sha:"7e764dbdc53828093adfa5e0237c42973d0dcf40b0368a266b7387fdd87ae592"}],
   [0xa107c1,{version:17,sha:"af364720a1d50a44bd72b88c37636e10c6fd415991f09f3fbb8af35cee4cfc4c"}]
  ]);

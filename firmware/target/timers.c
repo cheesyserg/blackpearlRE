@@ -186,13 +186,7 @@ AT(body8_impl) static void body8_impl(void)
     if (REG(PLAY)==1) {
         u32 tick=REG(GP(-0x714));
         if (REG(GP(-0x71c))!=tick) REG(GP(-0x71c))=tick;
-        else {
-            port_gate(0,1,0); port_off(0);
-            port_gate(1,1,0); port_off(1);
-            dma_channel(2,0); dma_channel(7,0);
-            BYTE(PLAY+52)=1;
-            REG(PLAY+56)=2;
-        }
+        else playback_stalled(PLAY);
     }
     if (HALF(GP(-0x766))) HALF(GP(-0x766))--;
 }

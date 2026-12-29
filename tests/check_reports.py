@@ -50,7 +50,6 @@ def program(m,pc,size,arg):
     writes.append(off)
     m.mem_write(0x48000000+off,bytes(m.mem_read(src,n)))
 m.hook_add(UC_HOOK_CODE,program,begin=0x82200,end=0x82200)
-assert version[35:39]==[80,77,57,1]
 assert version[31:35]==[80,82,86,1]
 preview_cases=js("""
 console.log(JSON.stringify([["filter",4],["mode",1]].map(([k,v])=>[

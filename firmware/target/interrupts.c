@@ -10,6 +10,7 @@
 #define HALF(p) (*(volatile uint16_t *)(p))
 
 /* Retained functions use the integer ilp32 ABI. Addresses in firmware.ld. */
+extern void playback_stalled(unsigned);
 extern void poll_board(void), process_audio(unsigned,unsigned,unsigned,unsigned);
 extern void idle_audio(unsigned,unsigned,unsigned);
 extern void finish_out(unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned);
@@ -107,14 +108,7 @@ SLOT(dma_irq) void dma_irq(void)
         unsigned tick=REG(GP(-0x714));
         if (tick==REG(GP(-0x718))) {
             /* No USB progress since the previous output ring completion. */
-            port_gate(0,1,0);
-            port_off(0);
-            port_gate(1,1,0);
-            port_off(1);
-            dma_channel(2,0);
-            dma_channel(7,0);
-            BYTE(PLAY+0x34)=1;
-            REG(PLAY+0x38)=2;
+            if (REG(PLAY)==1) playback_stalled(PLAY);
         } else REG(GP(-0x718))=tick;
     }
     take(7);

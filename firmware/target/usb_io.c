@@ -74,7 +74,7 @@ AT(pm_detach) static void detach_audio(void)
 {
     u32 play=GP(0x15468);
     pcm_pending=0;
-    if (REG(play)==PCM_HELD || REG(play)==1) REG(play)=2;
+    if (REG(play)==PCM_DRAINED || REG(play)==1) REG(play)=2;
     usb_power(BYTE(USB+1)&0xbf);
 }
 AT(usb_disconnect) void usb_disconnect(void) { detach_audio(); }

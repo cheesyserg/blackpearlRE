@@ -141,10 +141,26 @@ AT(pm_swap) static void exchange_pcm(u32 p,u32 count)
     }
     oldest=index;
 }
+/* Put up to 8 ms of zeros ahead of the first PCM packet, inside the
+   existing half-ring priming target. Move backwards for overlapping data.
+   Count stereo frames first so padding cannot exchange left and right. */
+AT(pcm_lead) static void prime_pcm(u32 count)
+{
+    unsigned frames=REG(FORMAT)/125;
+    unsigned words=2*(frames<960 ? frames : 960);
+    for (unsigned i=count;i;i--)
+        REG(RING+4*(words+i-1))=REG(RING+4*(i-1));
+    for (unsigned i=0;i<words;i++) REG(RING+4*i)=0;
+    CURSOR=words*WIDTH;
+}
+
 AT(pm_queue) static u32 stage_pcm(u32 p,u32 count)
 {
     if (BYTE(PLAY+52)) {
-        if (p==RING) queued=oldest=0;
+        if (p==RING) {
+            queued=oldest=0;
+            if (START) prime_pcm(count);
+        }
         if (p>=RING+2400*4 && REG(PLAY)!=1) {
             queue_pcm(p,count);
             return 1;

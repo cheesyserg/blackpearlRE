@@ -46,23 +46,10 @@ AT(preview_read) static void preview_read(u32 packet,u32 p,u32 i)
     REG(p+32)=PREVIEW_TAG;
     send_block(packet,p,64);
 }
-AT(pm_report) static void power_report(u32 packet,u32 p,u32 direction)
-{
-    if(direction==128) {
-        BYTE(p+4)=power_policy;
-        REG(p+32)=PREVIEW_TAG;
-        send_block(packet,p,64);
-    } else if(direction==1 && BYTE(p+4)<=2) {
-        power_policy=BYTE(p+4);
-        schedule_gain(2000);
-    }
-}
 AT(preview_report) static void preview_report(u32 packet,u32 p,u32 direction)
 {
     u32 i=BYTE(p+5),value=BYTE(p+4);
-    if(REG(p+28)!=PREVIEW_TAG) return;
-    if(i==2) return power_report(packet,p,direction);
-    if(i>1) return;
+    if(i>1 || REG(p+28)!=PREVIEW_TAG) return;
     if(direction==128) preview_read(packet,p,i);
     else if(direction==1 && value<=(i?1:4)) playback_change(i,value,0);
 }
@@ -214,7 +201,7 @@ extern void request_reset(void) __attribute__((noreturn));
    once, including unsupported commands, without touching any other report. */
 AT(profile_caps) static void profile_capabilities(u32 report)
 {
-    if (REG(report+28)==0x3f565250) { REG(report+32)=PREVIEW_TAG; REG(report+36)=0x01394d50; } /* PRV? */
+    if (REG(report+28)==0x3f565250) REG(report+32)=PREVIEW_TAG; /* PRV? */
     if (REG(report+56)==0x3f385042) REG(report+60)=0x01385042; /* BP8? */
     if (REG(report+48)==0x3f4c4f56) REG(report+52)=VOL_TAG;
     if (REG(report+20)==0x3f514550) REG(report+24)=0x01514550; /* PEQ? */

@@ -136,8 +136,7 @@ async function tests(){
    packets++;
    if(msg[1]===35){
     const index=msg[4],view=new DataView(msg.buffer);
-    assert(view.getUint32(27,true)===previewTag&&index<3,"preview tag");
-    if(index===2&&msg[0]===1){volatileBoard[2]=msg[3];writes++;return}
+    assert(view.getUint32(27,true)===previewTag&&index<2,"preview tag");
     if(msg[0]===1){previewWrites++;volatileBoard[index]=msg[3];return}
     msg[3]=volatileBoard[index]??(index?store[29][0]:store[17][0]-1);
     view.setUint32(31,previewTag,true);
@@ -289,16 +288,9 @@ async function tests(){
   $("mode").children[0].click();await sleep(100);
   assert(!previewWrites&&store[29][0]===1,"legacy preview guard");
   $("discard").click();
-  assert($("powerRow").hidden,"legacy power guard");
-  store[12].splice(28,8,80,82,86,1,80,77,57,1);
+  store[12].splice(28,4,80,82,86,1);
   $("refresh").click();await wait();
   assert(hasPreview,"v19 preview negotiated");
-  assert(!$("powerRow").hidden,"power management negotiated");
-  const powerWrites=writes;
-  change("power",2);await sleep(100);
-  assert(writes===powerWrites&&volatileBoard[2]===undefined,"power waits for Apply");
-  $("apply").click();await wait();
-  assert(base.power===2&&volatileBoard[2]===2&&writes===powerWrites+1,"power readback");
   const previousWrites=writes;
   for(let j=0;j<100;j++)change("filter",j%4+1);
   change("mode",0);

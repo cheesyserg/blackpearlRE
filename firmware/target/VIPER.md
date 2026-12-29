@@ -101,23 +101,28 @@ warning remains for relocated SRAM. Test real-time deadlines on hardware.
 
 ## PCM startup in v19
 
-The controller checks for PM9 version 1 at report offset 36. Command 35,
-index 2 reads or sets the idle policy on Apply. Byte 37 in the 40-byte
-board record holds 0xa0 through 0xa2. Unknown values select Normal.
+Normal idle behavior applies on every stream. The controller no longer
+offers standby policies and firmware ignores the old policy byte.
 
 PCM SET_INTERFACE requests start codec preparation before acknowledging
 the status stage. The polling loop and millisecond waits check a 39 ms
 fallback deadline. Both chips share their clock and routing settling
 intervals. High-speed PCM no longer skips the first 1,000 packets.
 
-Both output channels start at word zero once the 4,800-word ring is at
-least half full. If startup runs longer, subsequent PCM words enter the
-startup queue. Each incoming word then replaces the oldest queued word,
-so the delay remains constant for the stream. Repriming clears the queue.
-At 384 kHz stereo, the ring half plus queue covers about 19.8 ms after
-the first packet. On overflow, later packets are lost before the opening
-is overwritten. Verify USB timing, idle current, and analog transients
-on hardware, especially on rapid rate changes.
+On a PCM stall, the watchdog stops both readers and resets the producer
+immediately. A packet received before the main loop handles shutdown
+therefore starts at the new cursor. Shutdown does not rewind it again.
+
+The first packet moves forward by 8 ms, capped at 960 stereo frames.
+Zero samples fill the space before it. This lead-in counts toward the
+2,400-word priming target in the 4,800-word ring, so it does not require
+an additional wait after priming. Both DMA channels start at word zero.
+If startup runs longer, subsequent PCM words enter the startup queue.
+Each incoming word then replaces the oldest queued word. Repriming
+clears the queue. At 384 kHz stereo, the priming buffer and queue hold
+about 17 ms of incoming audio after allowing for the lead-in. On
+overflow, later packets are lost before the opening is overwritten.
+Verify analog output timing on hardware, especially on rapid rate changes.
 
 ## Persistent DSP settings in v7
 
