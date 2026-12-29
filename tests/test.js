@@ -127,7 +127,7 @@ async function tests(){
   let writes=0,fx=[0,0,100,0,100,0,0,60,100,70,16,1,100,6,0,0,0,0,0],profiles=[];
   let packets=0,previewWrites=0;
   const volatileBoard=[];
-  let levelReads=0,dropReads=0,lateLevel=false;
+  let levelReads=0,dropReads=0,lateLevel=false,savedReads=0,dropSaved=0,savedWrites=0;
   const levelTimes=[];
   const library=Array.from({length:32},()=>new Uint8Array(192));
   let slots=[],commits=[],levels=[0,100];
@@ -160,7 +160,11 @@ async function tests(){
     if(msg[0]===1){previewWrites++;volatileBoard[5]=msg[3];return}
    }else if(msg[1]===34){
     assert(new DataView(msg.buffer).getUint32(47,true)===volumeTag,"volume tag");
-    if(msg[0]===1){levels[msg[4]]=msg[3];return}
+    if(msg[0]===1){savedWrites++;levels[msg[4]]=msg[3];return}
+    if(msg[4]===1){
+     savedReads++;
+     if(dropSaved>0){dropSaved--;return}
+    }
     msg[3]=levels[msg[4]];
     new DataView(msg.buffer).setUint32(51,volumeTag,true);
    }else if(msg[1]===32&&msg[4]>=128){
@@ -294,10 +298,14 @@ async function tests(){
   $("refresh").click();await wait();
   assert(hasShelves&&$("version").textContent.includes("Shelf EQ"),"shelf capability");
   eqLocked();
-  assert(!$("independent").disabled&&base.dacLevel===-50,"volume capability");
+  assert(!$("independent").disabled&&!savedReads&&base.dacLevel===undefined,"linked mode skips hardware level");
+  dropSaved=1;
   $("independent").click();$("apply").click();await wait();
+  assert(savedWrites===1&&savedReads===2,"mode read retry without repeat write");
+  dropSaved=1;
   assert(levels[0]===1&&$("play").disabled&&!$("dacLevel").disabled,"volume handshake");
   $("down").click();$("apply").click();await wait();
+  assert(savedWrites===2&&savedReads===4,"Apply retries only the level read");
   assert(levels[1]===101&&base.dacLevel===-50.5,"hardware level verification");
   assert($("bankSave").disabled,"v17 preset guard");
   store[12].push(0,0,0,0,66,80,56,1);
@@ -324,6 +332,12 @@ async function tests(){
   store[12].splice(32,4,76,69,68,1);
   $("refresh").click();await wait();
   assert(hasExtendedPreview,"new preview capabilities");
+  dropSaved=3;
+  $("refresh").click();await wait();
+  assert(device?.opened&&volumeReadBlocked&&!$("refresh").disabled&&$("dacLevel").disabled&&!pending,"lost saved reads stay connected");
+  dropReads=1;
+  $("refresh").click();await wait();
+  assert(device?.opened&&!volumeReadBlocked&&!$("dacLevel").disabled&&base.dacLevel===-50.5&&!dropReads,"recover saved and preview reads");
   const initialWrites=writes,initialPreview=previewWrites,initialCommits=commits.length;
   for(let i=0;i<100;i++)change("dacLevel",-40-i%19);
   change("dacLevel",-55);

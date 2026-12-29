@@ -289,6 +289,9 @@ console.log(JSON.stringify([[...encode("independent",1)],[...encode("independent
 """)
 send(mode_on)
 send(level)
+for i,request in enumerate((get_mode,get_level)):
+    request[7:9]=[0x87+i,0x56]
+    assert send(request)[7:9]==request[7:9]
 assert send(get_level)[3]==49 and send(get_mode)[3]==1
 send(saves[1])
 send(mode_off)

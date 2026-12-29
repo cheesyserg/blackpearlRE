@@ -597,7 +597,7 @@ function selectSlot(){
  renderBank();
 }
 function renderBank(){
- const ready=hasBank&&hasFx&&!busy&&base.play!==undefined;
+ const ready=hasBank&&hasFx&&!volumeReadBlocked&&!busy&&base.play!==undefined;
  const filled=!!bankNames[slotIndex()];
  for(const [i,option] of Array.from($("bankSlot").options).entries())
   option.textContent=String(i+1).padStart(2,"0")+" · "+(bankNames[i]||"Empty");
@@ -783,6 +783,8 @@ function dreLabel(){
 function onInput(e){
  const d=e.data,r=pending;
  if(!r||e.target!==device||e.reportId!==ID||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==r.request[1])return;
+ // v19 echoes these unused bytes for both saved and live volume reads.
+ if(volumeKey(r.key)&&hasExtendedPreview&&d.getUint16(7,true)!==r.sequence)return;
  if(r.request[1]===22&&d.getUint8(3)!==r.request[3])return;
  if(r.key==="version"){
   hasPreview=d.getUint32(31,true)===previewTag;
@@ -790,9 +792,6 @@ function onInput(e){
  }
  if(r.request[1]===35){
   if(d.getUint32(31,true)!==previewTag||d.getUint8(4)!==r.request[4])return;
-  // The firmware echoes the request payload. Ignore a delayed level reply
-  // from a previous read, including one that already timed out.
-  if(r.key==="dacLevel"&&d.getUint16(7,true)!==new DataView(r.request.buffer).getUint16(7,true))return;
   return r.finish(null,r.key==="dacLevel"?decode(r.key,d):d.getUint8(3)+Number(r.key==="filter"));
  }
  if(r.key==="version")hasBank=d.getUint32(59,true)===bankTag;
@@ -818,7 +817,25 @@ function onInput(e){
  }
  r.finish(null,decode(r.key,d));
 }
-async function exchange(k,v,custom,timeout=2000){
+async function exchange(k,v,custom){
+ if(!demo&&volumeKey(k)&&v===undefined){
+  const token=session;
+  for(const delay of [75,150,300]){
+   await sleep(delay);check(token);
+   try{
+    const value=await exchangeOnce(k,undefined,custom?.slice(),700);
+    if(valid(k,value))return value;
+   }catch(e){
+    if(e.name!=="TimeoutError")throw e;
+   }
+  }
+  check(token);
+  volumeReadBlocked=true;
+  throw new LevelReadError("Volume could not be verified. The controller is still connected. Pause playback and click Read settings to retry.");
+ }
+ return exchangeOnce(k,v,custom);
+}
+async function exchangeOnce(k,v,custom,timeout=2000){
  if(demo){
   if(k==="skip"&&v!==undefined&&((v===2)!==(simulation.skip===2))){
    demoSlots[Number(simulation.skip===2)]={loaded,profileName,peaks,suggested,peqOn:simulation.peqOn,headroom:simulation.headroom};
@@ -833,7 +850,9 @@ async function exchange(k,v,custom,timeout=2000){
  if(!dev?.opened)throw Error("The DAC is disconnected.");
  if(v!==undefined)return dev.sendReport(ID,request);
  return new Promise((resolve,reject)=>{
-  const r={key:k,request,finish(err,val){
+  const sequence=volumeKey(k)&&hasExtendedPreview?(++levelSequence&65535):0;
+  if(sequence)new DataView(request.buffer).setUint16(7,sequence,true);
+  const r={key:k,request,sequence,finish(err,val){
    if(pending!==r)return;
    clearTimeout(timer);pending=null;
    if(err)reject(err);else resolve(val);
@@ -854,7 +873,7 @@ function position(k,v){
 function render(){
  selectDraft();
  renderBank();
- const active=demo||!!device?.opened,ready=active&&!busy&&base.play!==undefined;
+ const active=demo||!!device?.opened,ready=active&&!busy&&!volumeReadBlocked&&base.play!==undefined;
  const dirty=changes().length;
  $("connect").textContent=device?"Disconnect":"Connect DAC";$("connect").disabled=busy||demo;
  $("demo").textContent=demo?"Exit demo":"Try demo";$("demo").hidden=!!device;$("demo").disabled=busy;
@@ -924,13 +943,13 @@ function render(){
  $("play").disabled||=independent||transition;
  $("dacLevel").disabled||=!independent||transition;
  const k=independent?"dacLevel":"play",v=edit[k];
- $("level").textContent=transition||v===undefined?"—":independent&&v===-60?"Mute":String(+v.toFixed(2)).replace("-","−");
+ $("level").textContent=volumeReadBlocked||transition||v===undefined?"—":independent&&v===-60?"Mute":String(+v.toFixed(2)).replace("-","−");
  $("unit").hidden=independent&&v===-60;
  $("floor").textContent=independent?"Mute":"−60 dB";
  $("volumeHelp").textContent=!hasVolume?"Connect a Black Pearl running v15 or later to use independent volume.":independent?
   "The DAC buttons and this slider set both chips in 0.5 dB steps. USB volume commands are ignored. Player and system mixers can still change the audio.":
   "Linked mode adds the playback offset to the host volume and device gain.";
- $("volumeStatus").textContent=transition?"Pause audio and apply the mode first. Independent starts at −50 dB or quieter.":independent?
+ $("volumeStatus").textContent=volumeReadBlocked?"Volume unconfirmed. Click Read settings to retry.":transition?"Pause audio and apply the mode first. Independent starts at −50 dB or quieter.":independent?
   hasExtendedPreview?"Volume changes immediately. Apply to save or Discard to restore. Startup is capped at −40 dB.":
   "Startup level is capped at −40 dB. Physical button changes stay live until unplugged or saved with a DSP change.":"Playback offset · Lower the volume before switching modes.";
  $("down").disabled=$(k).disabled||v<=-60;
@@ -943,7 +962,7 @@ function render(){
 // changing USB identity or switching the DAC's volume source.
 const previewKeys=new Set(["tube","bass","cross","delay","bassMode","bassHz","tubeMix",
  "crossHz","crossTime","side","surroundMix","analog","bassOn","diffOn","preamp"]);
-let previewFrame,previewJob,levelSequence=0;
+let previewFrame,previewJob,levelSequence=0,volumeReadBlocked=false;
 class LevelReadError extends Error {}
 // Each independent level write can cause four codec transactions. Keep
 // only the latest slider position between writes, then verify at rest.
@@ -963,9 +982,8 @@ async function previewLevel(token,value){
   if(attempt){await sleep(80);check(token)}
   if(queued.has(k)&&edit[k]!==value)return;
   const request=boardPacket(k);
-  new DataView(request.buffer).setUint16(7,++levelSequence,true);
   try{
-   const actual=await exchange(k,undefined,request,400);
+   const actual=await exchangeOnce(k,undefined,request,400);
    check(token);
    if(actual===value){
     if(value===base[k])live.delete(k);
@@ -1080,6 +1098,7 @@ $("down").onclick=()=>stepBy(-1);
 $("balance").onclick=()=>{change("left",0);change("right",0)};
 $("discard").onclick=()=>discardPreview(()=>{edit={...base};render();note("Pending changes discarded.")});
 function closeSession(){
+ volumeReadBlocked=false;
  session++;
  clearPreview();
  hasExtendedPreview=hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
@@ -1125,6 +1144,7 @@ async function readAll(token,discardDraft=false){
  for(const k of ["version",...Object.keys(fields)]){
   check(token);note("Reading "+k+"…");
   if(volumeKey(k)&&!hasVolume)continue;
+  if(k==="dacLevel"&&!fresh.independent&&!demo)continue;
   if(k==="dre"&&!demo&&!hasDre||fxKeys.includes(k)&&!hasFx)continue;
   fresh[k]=await exchange(k);
   if(k==="version"&&fresh[k]!=="0.5")throw Error("Expected Black Pearl firmware 0.5. No settings were sent.");
@@ -1150,6 +1170,7 @@ async function readAll(token,discardDraft=false){
   drafts.clear();
   resetEditor();
  }else if(!selectDraft()&&!draftDirty)resetEditor();
+ volumeReadBlocked=false;
  const outside=Object.keys(fields).filter(k=>k in base&&!valid(k,base[k]));
  note(live.size?"Unsaved device preview detected. Apply changes to save or Discard to restore.":outside.length?"Outside standard steps. Original values kept until edited: "+outside.join(", "):demo?"Demo only. No device is connected.":"Settings read from the DAC.");
 }
@@ -1216,6 +1237,9 @@ $("apply").onclick=()=>{
    if(k==="skip"&&save)await persist(token);
    check(token);note("Applying "+k+"…");
    await exchange(k,edit[k]);
+   // A committed level supersedes its preview. A failed verification must
+   // never cause Read settings to send the previous level back to the DAC.
+   if(k==="dacLevel")live.delete(k);
    if(!demo&&k==="skip"){
     closeSession();
     note("Startup mode saved. Select "+nextOutput+" in Windows, check its volume, then click Connect DAC.");
@@ -1227,7 +1251,8 @@ $("apply").onclick=()=>{
    if(value!==edit[k])throw Error("Could not verify "+k+". Some changes may have applied. Reconnect to read current settings.");
    base[k]=value;
    if(k==="independent"){
-    for(const key of ["play","dacLevel"]){
+    if(!value&&!demo){delete base.dacLevel;delete edit.dacLevel}
+    for(const key of value||demo?["play","dacLevel"]:["play"]){
      await sleep(50);check(token);
      const current=await exchange(key);check(token);
      base[key]=edit[key]=current;
@@ -1342,7 +1367,7 @@ function showBands(limit,active){
 function editorState(){
  const limit=bandLimit(),active=draft.filter(b=>b.gain);
  const bypassed=eqBypassed(),locked=busy||bypassed;
- const ready=!locked&&hasFx&&base.play!==undefined&&!changes().length&&!base.peqOn;
+ const ready=!volumeReadBlocked&&!locked&&hasFx&&base.play!==undefined&&!changes().length&&!base.peqOn;
  for(const el of document.querySelectorAll(".channels input,.channels select,.channels button"))el.disabled=locked;
  $("peqFile").disabled=$("loadPeq").disabled=$("sort").disabled=$("reset").disabled=locked;
  const shelves=draft.some(isShelf),tooLoud=draft.some(b=>isShelf(b)&&b.gain>12*256);
