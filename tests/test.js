@@ -127,6 +127,8 @@ async function tests(){
   let writes=0,fx=[0,0,100,0,100,0,0,60,100,70,16,1,100,6,0,0,0,0,0],profiles=[];
   let packets=0,previewWrites=0;
   const volatileBoard=[];
+  let levelReads=0,dropReads=0,lateLevel=false;
+  const levelTimes=[];
   const library=Array.from({length:32},()=>new Uint8Array(192));
   let slots=[],commits=[],levels=[0,100];
   const store={2:[0,250],3:[0,244],17:[2],24:[1],25:[1],29:[0],12:[48,46,53]};
@@ -137,7 +139,21 @@ async function tests(){
    if(msg[1]===35){
     const index=msg[4],view=new DataView(msg.buffer);
     assert(view.getUint32(27,true)===previewTag&&index<5,"preview tag");
-    if(msg[0]===1){previewWrites++;volatileBoard[index]=msg[3];return}
+    if(msg[0]===1){
+     if(index===4)levelTimes.push(performance.now());
+     previewWrites++;volatileBoard[index]=msg[3];return
+    }
+    if(index===4){
+     levelReads++;
+     if(dropReads>0){dropReads--;return}
+     if(lateLevel){
+      lateLevel=false;
+      msg[3]=12;view.setUint32(31,previewTag,true);
+      setTimeout(()=>dev.dispatchEvent(Object.assign(new Event("inputreport"),{reportId:75,data:view})),500);
+      return;
+     }
+     await sleep(35);
+    }
     msg[3]=volatileBoard[index]??[store[17][0]-1,store[29][0],store[24][0],fx[0],levels[1]][index];
     view.setUint32(31,previewTag,true);
    }else if(msg[1]===30&&new DataView(msg.buffer).getUint32(27,true)===previewTag){
@@ -317,6 +333,24 @@ async function tests(){
   assert(live.size===4&&writes===initialWrites&&commits.length===initialCommits,"RAM only "+JSON.stringify([...live])+" "+$("message").textContent);
   $("discard").click();await wait();
   assert(!live.size&&volatileBoard[4]===101&&volatileBoard[2]===base.led&&volatileBoard[3]===base.bypass&&volatileBoard[5]===base.dre,"restore extended preview");
+  levelTimes.length=0;levelReads=0;
+  for(let i=0;i<45;i++){
+   change("dacLevel",-40-i%18);
+   await sleep(8);
+  }
+  change("dacLevel",-57);await flushPreview();
+  assert(levelTimes.length>1&&levelTimes.length<15&&levelTimes.slice(1).every((t,i)=>t-levelTimes[i]>=65),"paced cross-frame writes");
+  assert(levelReads===1&&volatileBoard[4]===114&&live.get("dacLevel")===-57,"one final level read");
+  levelTimes.length=0;levelReads=0;lateLevel=true;
+  change("dacLevel",-56);await flushPreview();
+  assert(device?.opened&&levelTimes.length===1&&levelReads===2&&live.get("dacLevel")===-56,"late reply ignored, retry only read");
+  dropReads=2;
+  change("dacLevel",-55);await flushPreview();
+  assert(device?.opened&&!pending&&!previewJob&&$("message").textContent.includes("unconfirmed"),"missing level replies keep session open");
+  change("dacLevel",-54);await flushPreview();
+  assert(device?.opened&&live.get("dacLevel")===-54,"slider recovers");
+  $("discard").click();await wait();
+  assert(!live.size&&levels[1]===101&&volatileBoard[4]===101&&commits.length===initialCommits,"discard after missing reply");
   const startPackets=packets;
   for(let j=0;j<100;j++)editFifth(j%12);
   editFifth(-3);await sleep(100);

@@ -790,6 +790,9 @@ function onInput(e){
  }
  if(r.request[1]===35){
   if(d.getUint32(31,true)!==previewTag||d.getUint8(4)!==r.request[4])return;
+  // The firmware echoes the request payload. Ignore a delayed level reply
+  // from a previous read, including one that already timed out.
+  if(r.key==="dacLevel"&&d.getUint16(7,true)!==new DataView(r.request.buffer).getUint16(7,true))return;
   return r.finish(null,r.key==="dacLevel"?decode(r.key,d):d.getUint8(3)+Number(r.key==="filter"));
  }
  if(r.key==="version")hasBank=d.getUint32(59,true)===bankTag;
@@ -815,7 +818,7 @@ function onInput(e){
  }
  r.finish(null,decode(r.key,d));
 }
-async function exchange(k,v,custom){
+async function exchange(k,v,custom,timeout=2000){
  if(demo){
   if(k==="skip"&&v!==undefined&&((v===2)!==(simulation.skip===2))){
    demoSlots[Number(simulation.skip===2)]={loaded,profileName,peaks,suggested,peqOn:simulation.peqOn,headroom:simulation.headroom};
@@ -835,7 +838,7 @@ async function exchange(k,v,custom){
    clearTimeout(timer);pending=null;
    if(err)reject(err);else resolve(val);
   }};
-  const timer=setTimeout(()=>r.finish(Error("No "+k+" reply. Check the DAC connection, close other control apps and reconnect.")),2000);
+  const timer=setTimeout(()=>r.finish(new DOMException("No "+k+" reply. Check the DAC connection, close other control apps and reconnect.","TimeoutError")),timeout);
   pending=r;
   dev.sendReport(ID,request).catch(e=>r.finish(e));
  });
@@ -940,7 +943,46 @@ function render(){
 // changing USB identity or switching the DAC's volume source.
 const previewKeys=new Set(["tube","bass","cross","delay","bassMode","bassHz","tubeMix",
  "crossHz","crossTime","side","surroundMix","analog","bassOn","diffOn","preamp"]);
-let previewFrame,previewJob;
+let previewFrame,previewJob,levelSequence=0;
+class LevelReadError extends Error {}
+// Each independent level write can cause four codec transactions. Keep
+// only the latest slider position between writes, then verify at rest.
+async function previewLevel(token,value){
+ const k="dacLevel";
+ while(true){
+  check(token);
+  await exchange(k,value,boardPacket(k,value));
+  check(token);
+  // Discard must also undo a write whose readback was lost.
+  live.set(k,value);
+  await sleep(70);check(token);
+  if(!queued.delete(k)||edit[k]===value)break;
+  value=edit[k];
+ }
+ for(let attempt=0;attempt<2;attempt++){
+  if(attempt){await sleep(80);check(token)}
+  if(queued.has(k)&&edit[k]!==value)return;
+  const request=boardPacket(k);
+  new DataView(request.buffer).setUint16(7,++levelSequence,true);
+  try{
+   const actual=await exchange(k,undefined,request,400);
+   check(token);
+   if(actual===value){
+    if(value===base[k])live.delete(k);
+    return;
+   }
+  }catch(e){
+   if(e.name!=="TimeoutError")throw e;
+  }
+ }
+ if(queued.has(k)&&edit[k]!==value)return;
+ throw new LevelReadError("Hardware volume unconfirmed. Check the level before listening. Use Read settings to resync.");
+}
+function keepLevelSession(error){
+ if(!(error instanceof LevelReadError)||!device?.opened)return false;
+ note(error.message,true);
+ return true;
+}
 const live=new Map(),queued=new Set();
 function clearPreview(){
  cancelAnimationFrame(previewFrame);
@@ -948,6 +990,7 @@ function clearPreview(){
 }
 async function sendPreview(token,k,v){
  check(token);
+ if(k==="dacLevel"&&!demo)return previewLevel(token,v);
  const board=boardKey(k);
  await exchange(k,v,board?boardPacket(k,v):undefined);
  check(token);
@@ -978,6 +1021,11 @@ function flushPreview(){
   if(!busy&&live.size)note(demo?"Demo preview. Apply to keep or Discard to restore.":"Preview in RAM. Apply changes to save or Discard to restore.");
  }).catch(error=>{
   if(token!==session)return;
+  if(keepLevelSession(error)){
+   previewJob=null;
+   queued.clear();
+   return false;
+  }
   closeSession();
   note(error.message+" Unsaved changes may remain until the DAC restarts.",true);
  });
@@ -1047,11 +1095,12 @@ async function run(task){
  const token=session;
  busy=true;render();
  try{
-  if(previewJob||queued.size){await flushPreview();check(token)}
+  if(previewJob||queued.size){if(await flushPreview()===false)return;check(token)}
   await task(token);
  }
  catch(e){
   if(session===token){
+   if(keepLevelSession(e))return;
    const error=e.message||String(e);
    closeSession();note(error,true);
   }

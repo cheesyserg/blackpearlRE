@@ -16,7 +16,7 @@ The current v19 preview uses normal idle power behavior. It ignores the standby 
 
 The latest v19 preview also applies **Status LED**, **DRE**, **Pure bypass** and the **Independent volume** slider in RAM. Enable Independent volume and apply the mode first. Lower the level before switching bypass or DRE. DRE may briefly restart PCM and waits for PCM playback if the DAC is idle. **Apply changes** saves the choices and **Discard** restores the prior values. Earlier builds keep their original controls.
 
-During a drag, Pearl Control combines repeated preview changes and verifies one HID request at a time. PEQ faders update the browser graph locally and send no HID reports while moving.
+During a drag, Pearl Control combines repeated preview changes. In Independent mode, it spaces volume writes at least 70 ms apart and verifies the final position when movement stops. A missed reply triggers one more read without repeating the write. If the level is still unconfirmed, check the DAC before listening. **Read settings** discards pending edits and restores the prior level. PEQ faders update the browser graph locally and send no HID reports while moving.
 
 | PCM filter | Response |
 | --- | --- |

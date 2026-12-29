@@ -298,7 +298,9 @@ assert send(get_mode)[3]==1 and send(get_level)[3]==80
 level[3]=115
 send(level)
 send(temp[2][0])
-assert send(temp[2][1])[3]==114 and send(get_level)[3]==115
+temp[2][1][7:9]=[0x34,0x12]
+level_reply=send(temp[2][1])
+assert level_reply[7:9]==[0x34,0x12] and level_reply[3]==114 and send(get_level)[3]==115
 send(saves[1])
 send(mode_off)
 cold_start()
