@@ -69,7 +69,7 @@ input[type=number]::-webkit-inner-spin-button{appearance:none}
 .fader input{appearance:none;writing-mode:vertical-lr;direction:rtl;margin:0;width:25px;height:100%;background:var(--paper);z-index:1}
 .fader input::-webkit-slider-runnable-track{width:6px;border-radius:4px;background:linear-gradient(to top,#191e24 var(--fill,50%),#d8dde2 0)}
 .fader input::-webkit-slider-thumb{appearance:none;width:22px;height:22px;border-radius:50%;border:2px solid #191e24;background:white;margin-left:-8px}
-.fader input:hover::-webkit-slider-thumb{border-color:var(--blue);background:#eaf2ff}
+.fader input:enabled:hover::-webkit-slider-thumb{border-color:var(--blue);background:#eaf2ff}
 .fader input::-moz-range-thumb{border:2px solid #191e24;background:white;width:20px;height:20px;border-radius:50%}
 .fader input::-moz-range-track{width:6px;background:#d8dde2}
 .strip.inactive{opacity:.58}
@@ -172,7 +172,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <button id="inspect" aria-pressed="true">Inspect</button>
 </div>
 <div class="plot"><canvas id="graph" role="img" aria-label="Estimated PEQ magnitude response before attenuation"></canvas>
-<div class="legend"><i></i>PEQ response <span id="peak"></span></div><output id="probe" hidden></output></div>
+<div class="legend"><i></i><span id="responseLabel">PEQ response</span><span id="peak"></span></div><output id="probe" hidden></output></div>
 <div class="regions"><span>Sub bass</span><span>Bass</span><span>Low mids</span><span>Midrange</span><span>Upper mids</span><span>Presence</span><span>Air</span></div>
 <div class="console">
 <div class="channels" tabindex="0" aria-label="EQ faders">
@@ -602,6 +602,8 @@ async function exchange(k,v,custom){
 }
 function note(text,error=false){$("message").textContent=text;$("message").className=error?"error":""}
 const changes=()=>Object.keys(fields).filter(k=>edit[k]!==base[k]);
+// Lock on selection and wait for device readback before unlocking.
+const eqBypassed=()=>!!(base.bypass||edit.bypass);
 function position(k,v){
  const [,lo,hi,step]=fields[k];
  return Math.max(lo,Math.min(hi,Math.round(v/step)*step));
@@ -646,16 +648,21 @@ function render(){
   $("fxInfo").textContent="Apply and reconnect to load the other saved preset. The profile below belongs to the current mode.";
  }
  if(edit.ddc!==base.ddc||edit.headroom!==base.headroom)$("skip").disabled=$("extended").disabled=true;
- $("loadProfile").disabled=busy||active&&(!ready||!hasFx||!!base.ddc||!!dirty);
+ const bypassed=eqBypassed();
+ if(bypassed)$("ddc").disabled=$("headroom").disabled=true;
+ $("profile").disabled=$("loadProfile").disabled=bypassed||busy||active&&(!ready||!hasFx||!!base.ddc||!!dirty);
  $("translated").hidden=!loaded;
  const limit=bandLimit();
  let used=0;
  $("bandList").textContent=loaded?describe(peaks).split("\n").map((line,i)=>line+(peaks[i]?.gain&&++used>limit?"   (skipped)":"")).join("\n"):"";
- $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(base.ddc?(base.bypass?"Preset bypassed":profileName==="Custom PEQ"?"Preset on":"DDC on"):"Preset off"):"No profile saved")+(base.ddc?" · Switch Use preset off and apply before replacing.":dirty?" · Apply or discard changes before loading.":"");
+ $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(base.ddc?(base.bypass?"Preset bypassed":profileName==="Custom PEQ"?"Preset on":"DDC on"):"Preset off"):"No profile saved");
+ if(!bypassed){
+  $("profileInfo").textContent+=base.ddc?" · Switch Use preset off and apply before replacing.":dirty?" · Apply or discard changes before loading.":"";
+  if(loaded&&peaks.filter(b=>b.gain).length>limit)$("profileInfo").textContent+=" · This mode uses the first "+limit+" active bands. The rest stay saved.";
+  if(suggested!==null)$("profileInfo").textContent+=" · Estimated headroom "+suggested+" dB"+(edit.headroom<suggested?" · Possible clipping":"");
+ }
  $("dreResult").textContent=dreLabel();
  $("dreResult").className=dreStatus>=3?"hint error":"hint";
- if(loaded&&peaks.filter(b=>b.gain).length>limit)$("profileInfo").textContent+=" · This mode uses the first "+limit+" active bands. The rest stay saved.";
- if(suggested!==null)$("profileInfo").textContent+=" · Estimated headroom "+suggested+" dB"+(edit.headroom<suggested?" · Possible clipping":"");
  const independent=!!edit.independent,transition=edit.independent!==base.independent;
  $("play").hidden=independent;$("dacLevel").hidden=!independent;
  $("play").disabled||=independent||transition;
@@ -776,12 +783,12 @@ $("demo").onclick=()=>{
 $("loadProfile").onclick=()=>$("profile").click();
 $("profile").onchange=async e=>{
  const file=e.target.files[0],sessionAtOpen=session;e.target.value="";
- if(!file||busy||base.ddc)return;
+ if(!file||$("profile").disabled)return;
  if(draftDirty&&!confirm("Replace unsaved EQ edits with this file?"))return;
  let bank;
  try{if(file.size>32768)throw Error("Profile too large.");bank=parseVdc(await file.text())}
  catch(err){note(err.message,true);return}
- if(sessionAtOpen!==session||busy||base.ddc||changes().length)return;
+ if(sessionAtOpen!==session||$("profile").disabled)return;
  if(!device&&!demo){
   profileName=file.name;peaks=bank;resetEditor();edited();
   note("VDC imported offline. Connect to save or export your EQ.");return;
@@ -802,6 +809,7 @@ $("profile").onchange=async e=>{
  });
 };
 async function writeProfile(token,data){
+  if(eqBypassed())throw Error("Turn off Pure bypass and apply before saving a preset.");
   if(!demo)for(let i=0;i<=4;i++){
    check(token);note(i<4?"Sending PEQ settings…":"Saving preset to DAC…");
    await exchange("profile",1,profilePacket(i,data));await sleep(i===4?650:45);
@@ -921,15 +929,24 @@ function drawEditor(){
 function edited(){draftDirty=true;editorState()}
 function editorState(){
  const limit=bandLimit(),active=draft.filter(b=>b.gain);
- const ready=!busy&&hasFx&&base.play!==undefined&&!changes().length&&!base.ddc;
- for(const el of document.querySelectorAll(".channels input,.channels select,.channels button"))el.disabled=busy;
- $("loadPeq").disabled=$("sort").disabled=$("reset").disabled=busy;
+ const bypassed=eqBypassed(),locked=busy||bypassed;
+ const ready=!locked&&hasFx&&base.play!==undefined&&!changes().length&&!base.ddc;
+ for(const el of document.querySelectorAll(".channels input,.channels select,.channels button"))el.disabled=locked;
+ $("peqFile").disabled=$("loadPeq").disabled=$("sort").disabled=$("reset").disabled=locked;
  const shelves=draft.some(isShelf),tooLoud=draft.some(b=>isShelf(b)&&b.gain>12*256);
  const blocked=shelves&&!hasShelves;
  $("saveEq").disabled=!ready||!draftDirty||blocked||tooLoud;
- $("restoreEq").disabled=busy||!draftDirty;
+ $("restoreEq").disabled=locked||!draftDirty;
  $("curveName").textContent=draftDirty?"Edited preset":profileName||"Flat";
- $("editorHint").textContent=(draftDirty?"Unsaved edits. ":"")+
+ const label=bypassed?(base.bypass?"Pure bypass active":"Pure bypass preview"):"PEQ response";
+ $("responseLabel").textContent=label;
+ graph.setAttribute("aria-label",bypassed?label+" · Flat at 0 dB":"Estimated PEQ magnitude response before attenuation");
+ $("probe").hidden=true;
+ if(bypassed){
+  $("editorHint").textContent=(!base.bypass?"Apply to enable Pure bypass or discard to resume editing. ":
+   !edit.bypass?"Apply to turn off Pure bypass and resume editing. ":"Turn off Pure bypass in Effects and apply to edit EQ. ")+
+   (draftDirty?"Your unsaved edits are available to export.":"You can still export the preset.");
+ }else $("editorHint").textContent=(draftDirty?"Unsaved edits. ":"")+
  (active.length>limit?"Only the first "+limit+" active bands are plotted and played. ":"")+
  (tooLoud?"Shelf boost is limited to +12 dB. ":"")+
  (blocked?"Saving shelves requires v16. Peak filters work on v15. ":"")+
@@ -950,7 +967,8 @@ function paint(){
  const x=f=>x0+(x1-x0)*Math.log(f/lo)/span, y=v=>mid-v*dy;
  const freq=x=>lo*Math.exp(span*(x-x0)/(x1-x0));
  const fs=pcmRates.includes(rate)?rate:48000;
- const rows=draft.filter(b=>b.gain).slice(0,bandLimit()).map(p=>nativeRow(p,fs).map(n=>n/2**28));
+ const bypassed=eqBypassed();
+ const rows=bypassed?[]:draft.filter(b=>b.gain).slice(0,bandLimit()).map(p=>nativeRow(p,fs).map(n=>n/2**28));
  function response(f){
   const w=2*Math.PI*f/fs,cs=Math.cos(w),sn=Math.sin(w);
   let power=1;
@@ -988,7 +1006,7 @@ function paint(){
  ctx.lineWidth=2.2;ctx.strokeStyle="#144fb1";ctx.stroke(path);
  path.lineTo(x1,mid);path.lineTo(x0,mid);ctx.fillStyle="rgba(20,79,177,.07)";ctx.fill(path);
  ctx.restore();
- $("peak").textContent=(max>0?"+":"")+max.toFixed(1)+" dB peak · "+fs/1000+" kHz";
+ $("peak").textContent=bypassed?"0 dB":(max>0?"+":"")+max.toFixed(1)+" dB peak · "+fs/1000+" kHz";
 }
 graph.onpointermove=e=>{
  if(!inspect||!plot)return;
@@ -1021,11 +1039,11 @@ $("reset").onclick=()=>{
 $("loadPeq").onclick=()=>$("peqFile").click();
 $("peqFile").onchange=async e=>{
  const file=e.target.files[0],token=session;e.target.value="";
- if(!file||busy)return;
+ if(!file||$("peqFile").disabled)return;
  try{
   if(file.size>65536)throw Error("Choose a PEQ text file up to 64 KiB.");
   let {bands,preamp}=parsePeq(await file.text());
-  if(token!==session||busy)return;
+  if(token!==session||$("peqFile").disabled)return;
   const defaults=defaultFrequencies(),limit=defaults.length;
   if(bands.length>limit){
    const list=describe(bands).split("\n").map((line,i)=>(i+1)+". "+line);

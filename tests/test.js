@@ -23,6 +23,35 @@ async function tests(){
   assert(draft[0].q===181&&draft[0].type==="LSQ"&&$("padEdit").value==="6"&&peaks[0].gain===1152,"stage PEQ");
   $("saveEq").click();await wait();
   assert(peaks[0].type==="LSQ"&&peaks[0].q===181&&!draftDirty,"demo shelf readback");
+  const eqLocked=()=>{
+   const controls=document.querySelectorAll(".channels input,.channels select,.channels button");
+   assert([...controls].every(el=>el.disabled),"locked EQ controls");
+   for(const id of ["saveEq","restoreEq","reset","sort","loadPeq","peqFile","loadProfile","profile","headroom","ddc"])
+    assert($(id).disabled,"locked "+id);
+   assert(!$("export").disabled,"export available");
+   assert($("peak").textContent==="0 dB"&&[20,105,1000,20000].every(hz=>plot.response(hz)===0),"flat graph and probe");
+  };
+  const gain=$("bands").querySelector("input[type=range]");
+  assert(base.skip===1&&!gain.disabled,"Bypass effects still allows EQ");
+  gain.value=7;gain.dispatchEvent(new Event("input"));
+  const before=exportPeq(draft,$("padEdit").value);
+  const curve=plot.response(105);
+  assert(curve>3&&draftDirty,"non-flat draft");
+  $("bypass").click();eqLocked();
+  assert($("responseLabel").textContent==="Pure bypass preview","pending bypass");
+  $("discard").click();
+  assert(!gain.disabled&&plot.response(105)===curve,"discard restores graph");
+  // A file read started before bypass must not replace the draft afterwards.
+  const reading=$("peqFile").onchange({target:{files:[eqFile]}});
+  $("bypass").click();await reading;
+  $("apply").click();await wait();eqLocked();
+  assert($("responseLabel").textContent==="Pure bypass active","applied bypass");
+  $("reset").click();$("saveEq").click();
+  assert(exportPeq(draft,$("padEdit").value)===before&&peaks[0].gain===1280,"preserve draft and saved preset");
+  $("bypass").click();eqLocked();
+  $("apply").click();await wait();
+  assert(!gain.disabled&&!$("saveEq").disabled&&!$("loadPeq").disabled&&plot.response(105)===curve,"unlock after readback");
+  $("restoreEq").click();
   $("independent").click();$("apply").click();await wait();
   assert(base.independent===1&&!$("dacLevel").disabled&&$("play").disabled,"independent");
   $("up").click();$("apply").click();await wait();
@@ -151,10 +180,12 @@ async function tests(){
   assert(profileName==="high.vdc"&&peaks.length===5,"preserved extended");
   $("bypass").click();$("apply").click();await wait();
   assert(base.bypass===1&&$("tube").disabled&&$("ddc").disabled,"bypass");
+  eqLocked();
   store[12].push(0,0,0,0,86,79,76,1);
   store[12].splice(20,4,80,69,81,1);
   $("refresh").click();await wait();
   assert(hasShelves&&$("version").textContent.includes("Shelf EQ"),"shelf capability");
+  eqLocked();
   assert(!$("independent").disabled&&base.dacLevel===-50,"volume capability");
   $("independent").click();$("apply").click();await wait();
   assert(levels[0]===1&&$("play").disabled&&!$("dacLevel").disabled,"volume handshake");

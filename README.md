@@ -38,6 +38,8 @@ Applying independent settings saves the mode and current level in the existing D
 
 ### Editing a preset
 
+**Pure bypass** locks the EQ editor and shows a flat 0 dB response. You can still export the current preset, including unsaved edits. To resume editing, turn off **Pure bypass** in **Effects** and apply the change. **Bypass effects** alone leaves PEQ available.
+
 **Import PEQ** opens a Squiglink or Equalizer APO text export in the EQ editor. Review it before saving. Disabled filters are skipped. The DAC stores whole Hz, Q and gain in steps of 1/256, and 0–18 dB of headroom. A preamp of −6.3 dB becomes 7 dB of headroom. Without a preamp the editor estimates headroom.
 
 Peak filters (PK) work on v15. Low and high shelves (LSQ and HSQ, exported as LSC and HSC) use adjustable Q and require shelf-capable firmware (v16) to save. The controller can preview and export them offline. Shelf boost is limited to +12 dB.
