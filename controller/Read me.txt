@@ -36,7 +36,7 @@ The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
 string alone cannot distinguish builds. The v19 build has SHA-256
 
-bb30ec0d41e4065001a9c422634c08e6632bf0aaff9aec3e31ccf7d19cf95f74
+6ff77014b95f1950fa4b95841c14f9e766d511f8b46199be62d174ab79b91f23
 
 DRE is experimental. Saved On settings load as Stock in v17. Start with
 headphones unplugged and volume low. Select DRE Off, apply, play PCM,

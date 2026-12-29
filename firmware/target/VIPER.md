@@ -92,11 +92,8 @@ and recall again. The library remains unchanged.
 
 ## Memory
 
-The v19 PCM queue holds 25,088 expanded words (98 KiB). The first
-12,800 words start at 0x123000. The next 12,288 words use the playback
-buffer area from 0x10d000 to 0x118fff. Compile-time checks keep the
-largest expanded USB packet and capture priming area outside that range.
-The 10,000-byte DSP NOLOAD section starts at 0x12f800 below the stack
+v19 places a 12,800-word startup queue at 0x123000 and moves the
+10,000-byte DSP NOLOAD section to 0x12f800. Both end below the stack
 margin at 0x132000. The DSP section includes 256 bytes for the saved
 and staged records and 12 for the button diagnostics. The 256 KiB
 image and CPU extent are unchanged. The existing mixed-permission linker
@@ -116,21 +113,16 @@ On a PCM stall, the watchdog stops both readers and resets the producer
 immediately. A packet received before the main loop handles shutdown
 therefore starts at the new cursor. Shutdown does not rewind it again.
 
-If the host resumes with silent packets, the first one requests setup.
-Initial zero packets are skipped during setup until the first signal.
-After that, the queue preserves pauses as well as the opening samples.
-
-While the converters start, firmware retains incoming PCM and primes
-the DMA ring with zeros. Only silence actually committed to the ring
-counts toward the 32 ms lead-in. When both readers start, the queue
-exchanges its oldest samples for arriving samples at the USB packet
-cadence. This adds latency for the duration of the stream. The host
-must keep sending packets for the buffered tail to play.
-
-At 192 kHz the queue holds about 65 ms of stereo audio. The lead-in
-shortens if necessary to protect the opening. If setup outlasts all
-available capacity, new packets can still be lost. Verify timing and
-analog output on hardware, including rapid pause and resume.
+The first packet moves forward by 8 ms, capped at 960 stereo frames.
+Zero samples fill the space before it. This lead-in counts toward the
+2,400-word priming target in the 4,800-word ring, so it does not require
+an additional wait after priming. Both DMA channels start at word zero.
+If startup runs longer, subsequent PCM words enter the startup queue.
+Each incoming word then replaces the oldest queued word. Repriming
+clears the queue. At 384 kHz stereo, the priming buffer and queue hold
+about 17 ms of incoming audio after allowing for the lead-in. On
+overflow, later packets are lost before the opening is overwritten.
+Verify analog output timing on hardware, especially on rapid rate changes.
 
 ## Persistent DSP settings in v7
 

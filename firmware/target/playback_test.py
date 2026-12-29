@@ -88,108 +88,120 @@ class Playback(unittest.TestCase):
                 self.receive(bits, mode, 0, raw)
                 self.assertEqual(self.m.mem_read(buf,40), expected+b'\x91'*8)
 
-    def exercise_restart(self, hz, bits, wake, stalled=False):
+    def first_pcm(self, bits, payload):
         m = self.m
-        self.call('init_play', stream)
-        put(m, fmt, hz)
-        put(m, fmt+4, bits)
-        put(m, stream, 1)
-        put(m, stream+40, 254)
-        if stalled:
-            put(m, stream+24, 4798*(bits//8))
-            m.mem_write(buf, b'\xff'*(WORDS*4))
-            self.call('playback_stalled', stream)
-            self.assertEqual(get(m, stream+24), 0)
-        elif wake:
-            put(m, stream, 0)
-            put(m, stream+40, 0)
         width = bits//8
-        expected, output = bytearray(), bytearray()
-        silent = 0
-        first = None
-        for i in range(wake+620):
-            if i==wake and wake:
-                put(m, stream, 1)
-                put(m, stream+40, 2)
-            # Real high-speed cadence, including alternating packet lengths.
-            words = 2*(((i+1)*hz)//8000-(i*hz)//8000)
-            raw = b''.join(((i*128+j)%65535+1).to_bytes(width,'little') for j in range(words))
-            expected.extend(b''.join(bytes(4-width)+raw[j:j+width] for j in range(0,len(raw),width)))
-            before = get(m, stream+24)//width
-            self.queue(bits, 0, before, raw)
-            self.call('receive7', EP7, 0)
-            self.assertFalse(self.fifo)
-            if i==0 and stalled:
-                self.assertEqual(get(m, stream+40), 1)
-                self.call('service_feedback', stream, gp-0x710, gp-0x578)
-            after = get(m, stream+24)//width
-            written = (after-before)%WORDS
-            self.assertEqual(written, 0 if i<wake and before>=2400 else words)
-            fragment = m.mem_read(buf+before*4, written*4)
-            if first is None and any(fragment):
-                first = i
-            if first is None:
-                silent += written
-            else:
-                output.extend(fragment)
-            if i==0:
-                self.assertEqual(get(m, stream+48), 0)
-            if i<wake:
-                self.assertEqual(get(m, stream+52), 1)
-        self.assertIsNotNone(first)
-        self.assertEqual(get(m, stream+52), 0)
-        for channel in (2,7):
-            self.assertEqual(get(m, 0x20020000+256*channel), buf)
-        self.assertLessEqual(silent, hz*2*0.032+2*((hz+7999)//8000))
-        self.assertGreaterEqual(silent, min(hz*2*0.032-2, 25088-max(0,wake*hz*2//8000-2400)-200))
-        self.assertGreater(len(output), WORDS*4//2)
-        self.assertEqual(output, expected[:len(output)])
+        lead = 2*min(960, get(m, fmt)//125)
+        self.queue(bits, 0, 0, payload)
+        self.call('receive7', EP7, 0)
+        self.assertFalse(self.fifo)
+        self.assertEqual(get(m, stream+24), lead*width+len(payload))
+        expanded = b''.join(bytes(4-width)+payload[i:i+width]
+                            for i in range(0, len(payload), width))
+        self.assertEqual(m.mem_read(buf, lead*4+len(expanded)), bytes(lead*4)+expanded)
+        return buf+lead*4
 
     def test_first_packet_and_dma_alignment(self):
+        m = self.m
         for hz in (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000):
             for bits in (16, 24, 32):
-                with self.subTest(hz=hz,bits=bits):
-                    self.exercise_restart(hz,bits,0)
+                with self.subTest(hz=hz, bits=bits):
+                    self.call('init_play', stream)
+                    put(m, fmt, hz)
+                    put(m, stream, 1)
+                    put(m, stream+40, 254)
+                    width = bits//8
+                    start = self.first_pcm(bits, bytes(width*2)+bytes(range(1,width*10+1)))
+                    self.assertEqual(get(m, stream+40), 2)
+                    self.assertEqual(get(m, stream+48), 0)
+                    opening = bytes(m.mem_read(start, 48))
+                    self.assertNotEqual(opening[8:], bytes(40))
+                    for fill in (2398, 2400, 3600, 4608):
+                        put(m, stream+52, 1)
+                        put(m, stream+24, fill*width)
+                        self.call('ring_update', stream, fmt, buf)
+                        self.assertEqual(get(m, stream+52), int(fill<2400))
+                        if fill>=2400:
+                            for channel in (2, 7):
+                                self.assertEqual(get(m, 0x20020000+256*channel), buf)
+                    self.assertEqual(m.mem_read(start, 48), opening)
 
     def test_384k_cold_start_through_ring_wrap(self):
-        self.exercise_restart(384000,32,128)
-
-    def test_slow_wake_preserves_packet_order(self):
-        for hz in (176400,192000):
-            for delay in (320,480):  # 40 and 60 ms
-                self.exercise_restart(hz,24,delay)
-
-    def test_packet_between_watchdog_and_shutdown(self):
-        self.m.mem_map(0x20140000, 0x20000)
-        for offset in (12,16,32,36):
-            put(self.m, gp-0x578+offset, SYMBOL['no_event'])
-        self.exercise_restart(192000,32,320,True)
-
-    def test_silent_usb_resume_and_internal_pause(self):
+        # 128 high-speed packets arrive during a 16 ms converter wake.
+        # Follow the real write cursor, including the initial silent lead-in.
         m = self.m
-        put(m, fmt, 192000)
+        put(m, fmt, 384000)
         put(m, stream+40, 0)
         put(m, stream+52, 1)
-        put(m, stream+56, 3)
-        for _ in range(24):
-            self.queue(32, 0, 0, bytes(192))
-            self.call('receive7', EP7, 0)
-            self.assertEqual(get(m, stream+40), 255)
-            self.assertEqual(get(m, stream+24), 0)
+        expected = bytearray(bytes(960*8))
         output = bytearray()
-        onset = bytes(range(192))
-        for i in range(550):
-            if i==200:
+        for i in range(300):
+            if i==128:
                 put(m, stream, 1)
-                put(m, stream+40, 254)
+                put(m, stream+40, 2)
+            raw = struct.pack('<96I', *range(i*96+1, (i+1)*96+1))
+            expected.extend(raw)
             before = get(m, stream+24)
-            raw = onset if i==0 else onset[::-1] if i==20 else bytes(192)
             self.queue(32, 0, before//4, raw)
             self.call('receive7', EP7, 0)
-            if get(m, stream+24)!=before:
-                output.extend(m.mem_read(buf+before, 192))
-        self.assertEqual(output[:256*192], bytes(256*192))
-        self.assertEqual(output[256*192:277*192], onset+bytes(19*192)+onset[::-1])
+            self.assertFalse(self.fifo)
+            written = (get(m, stream+24)-before)%(WORDS*4)
+            self.assertEqual(written, 960*8+384 if i==0 else 0 if 5<=i<128 else 384)
+            output.extend(m.mem_read(buf+before, written))
+            self.assertEqual(get(m, stream+52), int(i<128))
+        self.assertGreater(len(output), 3*WORDS*4)
+        self.assertEqual(output, expected[:len(output)])
+
+    def test_slow_wake_preserves_packet_order(self):
+        m = self.m
+        put(m, stream+40, 0)
+        put(m, stream+52, 1)
+        start = self.first_pcm(32, b'\x12'*48)
+        self.assertEqual(get(m, stream+40), 1)
+        delayed = bytearray()
+        for i in range(125):
+            raw = bytes([i+1])*(376+8*(i%2))
+            delayed.extend(raw)
+            self.queue(32, 0, 2400, raw)
+            self.call('receive7', EP7, 0)
+            self.assertFalse(self.fifo)
+            self.assertEqual(get(m, stream+24), 2400*4)
+            self.assertEqual(m.mem_read(start, 48), b'\x12'*48)
+
+        put(m, stream, 1)
+        put(m, stream+40, 2)
+        pos = 2400
+        for i in range(150):
+            incoming = b'\x62'*(384-8*(i%2))
+            delayed.extend(incoming)
+            self.receive(32, 0, pos, incoming)
+            self.assertEqual(m.mem_read(buf+4*pos, len(incoming)), delayed[:len(incoming)])
+            del delayed[:len(incoming)]
+            pos = (pos+len(incoming)//4)%WORDS
+        self.assertEqual(get(m, stream+52), 0)
+        self.call('reset_play', stream)
+        put(m, stream, 1)
+        self.first_pcm(32, b'\x43'*48)
+
+    def test_packet_between_watchdog_and_shutdown(self):
+        m = self.m
+        m.mem_map(0x20140000, 0x20000)
+        ops = gp-0x578
+        for offset in (12, 16, 32, 36):
+            put(m, ops+offset, SYMBOL['no_event'])
+        put(m, stream, 1)
+        put(m, stream+24, 4798*4)
+        m.mem_write(buf, b'\xff'*(WORDS*4))
+        self.call('playback_stalled', stream)
+        self.assertEqual(get(m, stream+24), 0)
+        payload = bytes(range(48))
+        start = self.first_pcm(32, payload)
+        cursor = get(m, stream+24)
+        self.call('service_feedback', stream, gp-0x710, ops)
+        self.assertEqual(get(m, stream+24), cursor)
+        self.assertEqual(get(m, stream+40), 1)
+        self.receive(32, 0, cursor//4, payload[::-1])
+        self.assertEqual(m.mem_read(start, 96), payload+payload[::-1])
 
     def model_timer(self, *names):
         # Use a deterministic core counter for timeout boundaries and wrap.
