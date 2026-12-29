@@ -6,6 +6,20 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 **Hardware compatibility** — This build targets the Black Pearl 0.5 hardware studied here. A matching USB ID alone does not establish compatibility. Keep a working recovery method and a copy of your original firmware before flashing. A full reflash can erase saved settings.
 
+## Device controls
+
+Under **Device**, choose the PCM filter and amplifier topology, then select **Apply changes**. Pause playback and unplug headphones before switching. These settings apply to both DACs and stay separate from the DSP preset slots. Existing v18 firmware supports both controls.
+
+| PCM filter | Response |
+| --- | --- |
+| 1 · FAST-LL | Fast, low latency |
+| 2 · FAST-PC | Fast, phase compensated |
+| 3 · SLOW-LL | Slow, low latency |
+| 4 · SLOW-PC | Slow, phase compensated |
+| 5 · NON OS | Non-oversampling emulation |
+
+**Class AB** uses fixed supply rails (0x06). **Class H** adjusts the rails with the signal (0x1E). These are the two choices previously shown under Output register profile. See the [CS43131 datasheet](https://atta.szlcsc.com/upload/public/pdf/source/20241016/41C76C04C46C2737514F6D57BD7B1DC5.pdf#page=33), sections 4.3.1, 7.5.2 and 7.5.10. Register selection has been tested in simulation only.
+
 ## v18 DSP presets
 
 Open [Pearl Control v18](https://cheesyserg.github.io/blackpearlRE/?v=18) in Edge or Chrome. **Try demo** uses temporary slots. Device storage requires [the v18 BIN](docs/firmware/Black-Pearl-0.5-v18-presets.bin). The firmware and controller have been tested in simulation only.

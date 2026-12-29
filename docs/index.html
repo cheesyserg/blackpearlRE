@@ -38,6 +38,12 @@ header{min-height:65px}
 .tools{background:var(--paper);min-height:55px;padding-block:9px}
 h1,h2{font-weight:600;letter-spacing:-.3px;font-size:17px}
 #curveName{max-width:25vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#filters{display:grid;gap:6px;margin:12px 0 20px}
+#filters button{display:grid;grid-template-columns:1.4em 5.3em 1fr;align-items:center;gap:8px;text-align:left;padding:10px 12px}
+#filters button span:first-child{font-variant-numeric:tabular-nums;opacity:.75}
+#filters button[aria-pressed=true]{background:#e5edfc;border-color:var(--blue);color:var(--blue)}
+#mode{max-width:340px;margin:12px 0 8px}
+#ampHelp{margin-bottom:22px}
 .group,.filters{display:flex}
 .group{margin-left:auto}
 .group button,.filters button{border-radius:0;margin-left:-1px;flex:1}
@@ -262,17 +268,22 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 </div></div></section>
 <section id="hardware" class="page settings" hidden>
 <h1>Device</h1><div class="settingsGrid"><div><h2>PCM filter</h2><p class="hint">Changing filters may briefly interrupt playback.</p>
-<div class="filters" id="filters" role="group" aria-label="PCM filter"></div>
+<div id="filters" role="group" aria-label="PCM filter"></div>
 <label class="row line"><span><strong>Status LED</strong><br><small>Show playback and button activity</small></span><input id="led" type="checkbox" class="toggle" disabled></label>
-</div><div><div class="row" style="flex-wrap:wrap"><div><h2>Dynamic range enhancement</h2>
+</div><div>
+<h2>Amplifier topology</h2>
+<div class="filters" id="mode" role="group" aria-label="Amplifier topology" aria-describedby="ampHelp">
+<button value="0">Class AB</button><button value="1">Class H</button>
+</div>
+<p class="hint" id="ampHelp">Class AB uses fixed supply rails. Class H adjusts them with the signal. Pause playback and unplug headphones before switching.</p>
+<div class="row" style="flex-wrap:wrap"><div><h2>Dynamic range enhancement</h2>
 <small>Experimental · PCM playback only</small></div>
 <div id="dre" class="filters" style="margin:0;min-width:220px" role="group" aria-label="DRE">
 <button value="0">Stock</button><button value="1">DRE Off</button></div></div>
 <p class="hint" id="dreResult" aria-live="polite"></p>
 </div></div><details><summary>Capture &amp; output options</summary><div class="extra"><div><label class="row" for="capture">Capture offset <output id="captureVal">—</output></label><input id="capture" type="range" min="-30" max="0" step="1.5" disabled><p class="hint">Only affects profiles with audio input.</p></div>
 <div><label for="route">Output routing</label><select id="route" disabled><option value="0">Route 1</option><option value="1">Route 3</option></select>
-<label for="mode">Output register profile</label><select id="mode" disabled><option value="0">0x06</option><option value="1">0x1E</option></select>
-<p class="hint">Hardware effects are unverified. Pause playback and unplug headphones before switching.</p></div></div></details>
+<p class="hint">Output routing is unverified. Pause playback and unplug headphones before switching.</p></div></div></details>
 
 </section>
 <section id="firmware" class="page settings" hidden>
@@ -726,6 +737,17 @@ async function finishRecall(token){
 
 let suggested=null,hasFx=false,loaded=0,rate=0,profileName="",peaks=[];
 let hasShelves=false,hasVolume=false,hasDre=false,dreStatus=0,dreMask=0;
+// HID 17 selects CS43131 PCM filter bits 7:5. HID 29 selects
+// Class H Control 0x06 (fixed rails) or 0x1E (adaptive rails).
+const pcmFilters=[
+ ["FAST-LL","Fast, low latency"],
+ ["FAST-PC","Fast, phase compensated"],
+ ["SLOW-LL","Slow, low latency"],
+ ["SLOW-PC","Slow, phase compensated"],
+ ["NON OS","Non-oversampling emulation"]
+];
+const ampNames=["Class AB","Class H"];
+const buttonGroups={filter:"filters",mode:"mode",dre:"dre"};
 const dreNames=["Stock","DRE Off"];
 function dreLabel(){
  if(demo)return "Demo only · both DACs simulated.";
@@ -817,8 +839,8 @@ function render(){
  $("apply").textContent=demo?"Apply in demo":"Apply changes";
  for(const k of Object.keys(fields)){
   const v=edit[k],enabled=ready&&(valid(k,v)||($(k)?.type==="range"&&Number.isFinite(v)));
-  if(k==="filter"||k==="dre"){
-   for(const b of $(k==="dre"?"dre":"filters").children){b.disabled=!enabled;b.setAttribute("aria-pressed",String(+b.value===v))}
+  if(k in buttonGroups){
+   for(const b of $(buttonGroups[k]).children){b.disabled=!enabled;b.setAttribute("aria-pressed",String(+b.value===v))}
    continue;
   }
   const el=$(k);el.disabled=!enabled||(fxKeys.includes(k)&&k!=="bypass"&&k!=="skip"&&!!edit.bypass)||(!!edit.skip&&fxKeys.includes(k)&&!["peqOn","headroom","preamp","bypass","skip"].includes(k))||(k==="peqOn"&&!edit.peqOn&&!loaded);
@@ -964,11 +986,15 @@ function change(k,v){
  if(schedulePreview(k)&&changes().length)return note("Previewing DSP changes…");
  note(changes().length?"Changes pending. Apply to "+(demo?"the demo only.":"the connected DAC."):"No pending changes.");
 }
-for(let n=1;n<=5;n++){
- const b=document.createElement("button");b.value=n;b.textContent=n;b.onclick=()=>change("filter",n);$("filters").append(b);
-}
-for(const b of $("dre").children)b.onclick=()=>change("dre",Number(b.value));
-for(const k of Object.keys(fields))if(k!=="filter"&&k!=="dre")$(k).oninput=e=>change(k,e.target.type==="checkbox"?Number(e.target.checked):Number(e.target.value));
+pcmFilters.forEach(([name,description],i)=>{
+ const b=document.createElement("button");
+ b.value=i+1;
+ b.innerHTML='<span>'+(i+1)+'</span><strong>'+name+'</strong><span>'+description+'</span>';
+ $("filters").append(b);
+});
+for(const [k,id] of Object.entries(buttonGroups))
+ for(const b of $(id).children)b.onclick=()=>change(k,Number(b.value));
+for(const k of Object.keys(fields))if(!(k in buttonGroups))$(k).oninput=e=>change(k,e.target.type==="checkbox"?Number(e.target.checked):Number(e.target.value));
 $("extended").oninput=e=>change("skip",e.target.checked?2:1);
 function stepBy(direction){
  const k=edit.independent?"dacLevel":"play";
@@ -1090,7 +1116,10 @@ $("apply").onclick=()=>{
  if(!keys.length||keys.some(k=>!valid(k,edit[k])))return;
  const nextOutput=separateOutputs()?outputs[edit.skip]:"TE-C";
  const reconnect=separateOutputs()?"Pause playback and unplug headphones. Windows may use a different volume for "+nextOutput+". Select it after USB reconnects, check its volume, then click Connect DAC.":(edit.skip<base.skip?"Set the Windows playback format for Headphones (TE-C) to 48 or 96 kHz first. Keeping a higher rate can stop audio. ":"")+"Pause playback. USB will reconnect. Click Connect DAC again after Windows detects it.";
- if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>k==="dre"?"DRE (experimental, both DACs)   "+(dreNames[base[k]]??"Legacy setting")+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["peqOn","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
+ if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>
+  k==="mode"?"Amplifier topology   "+ampNames[base.mode]+" → "+ampNames[edit.mode]:
+  k==="filter"?"PCM filter   "+pcmFilters[base.filter-1][0]+" → "+pcmFilters[edit.filter-1][0]:
+  k==="dre"?"DRE (experimental, both DACs)   "+(dreNames[base[k]]??"Legacy setting")+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["peqOn","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
  run(async token=>{
   const save=!demo&&hasFx&&keys.some(k=>k==="dre"||volumeKey(k)||fxKeys.includes(k));
   for(const k of keys){

@@ -97,3 +97,29 @@ assert init()==(0xa1,0x55) and report()==(1,5,1) and len(writes)==4
 drop.extend([0x33,0x31])
 assert init()==(0xa0,0x55) and report()==(1,6,1)
 print("PASS dual DAC simulation, 10 PCM rates, DSD deferral, stock, ID, readback and rollback")
+
+# Test the public Device controls through HID and the two modeled I2C buses.
+def board_option(command,value):
+    p,ctx=0x122000,0x121000
+    for direction in (1,128):
+        put(m,ctx,2)
+        put(m,ctx+4,p)
+        m.mem_write(p,bytes([75,direction,command,1,value if direction==1 else 0])+bytes(59))
+        call(0x17ea8,0x120000,ctx)
+    assert m.mem_read(p+4,1)[0]==value
+
+for topology,rails in enumerate((0x06,0x1e)):
+    board_option(29,topology)
+    for number,bits in enumerate((0x00,0x40,0x80,0xc0,0x20),1):
+        board_option(17,number)
+        for chip in chips.values():
+            chip[0x90000]=0x02
+            chip[0xb0000]=0
+        init()
+        for chip in chips.values():
+            assert chip[0x90000]==(bits|0x02)
+            assert chip[0xb0000]==rails
+    for chip in chips.values(): chip[0xb0000]=0
+    init(176400,1)
+    assert all(chip[0xb0000]==rails for chip in chips.values())
+print("PASS five PCM filters and Class AB/H register selection on both DACs")

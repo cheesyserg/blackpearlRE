@@ -56,9 +56,13 @@ Physical button presses alone do not save to flash.
 
 In Linked mode playback offset is added to host volume. This app only
 offers attenuation through 0 dB. Values between steps or outside the slider
-range are displayed and preserved until edited. PCM filters are numbered
-as in the firmware. Advanced output profiles are register settings with
-unverified hardware effects. Disconnect headphones before switching them.
+range are displayed and preserved until edited.
+
+On Device, select FAST-LL, FAST-PC, SLOW-LL, SLOW-PC or NON OS.
+LL means low latency, PC means phase compensated and NON OS emulates
+non-oversampling. Amplifier topology selects Class AB (fixed supply
+rails) or Class H (adaptive rails) on both DACs. Pause playback and
+unplug headphones before applying. Tested in simulation only.
 
 Changes are sent one at a time and checked by reading the same setting.
 Use the matching controller and press Apply changes. DRE, playback mode,

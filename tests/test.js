@@ -11,6 +11,11 @@ async function tests(){
   $("demo").click();await wait();
   assert(draft[0].gain===768&&draftDirty,"keep offline draft on connect");
   assert($("level").textContent==="−18","demo level");
+  assert([...$("filters").children].map(b=>b.querySelector("strong").textContent).join()==="FAST-LL,FAST-PC,SLOW-LL,SLOW-PC,NON OS","PCM filter order");
+  $("mode").children[1].click();
+  assert(edit.mode===1&&simulation.mode===0&&$("mode").children[1].getAttribute("aria-pressed")==="true","stage Class H");
+  $("discard").click();
+  assert(edit.mode===0&&$("mode").children[0].getAttribute("aria-pressed")==="true","restore Class AB");
   assert($("bands").children.length===10,"ten EQ columns");
   const visibleBands=()=>[...$("bands").children].filter(el=>!el.hidden);
   const originalDraft=JSON.stringify(draft);
@@ -180,6 +185,13 @@ async function tests(){
   $("dre").children[1].click();$("apply").click();await wait();
   assert(writes===3&&base.dre===1&&$("dreResult").textContent.includes("DAC 2 matched"),"DRE "+$("dreResult").textContent);
   assert($("bypass").disabled,"old DSP firmware");
+  $("mode").children[1].click();$("filters").children[4].click();
+  let promptText="";
+  window.confirm=text=>{promptText=text;return true};
+  $("apply").click();await wait();
+  assert(base.mode===1&&store[29][0]===1&&base.filter===5&&store[17][0]===5,"amp and PCM readback");
+  assert(promptText.includes("Class AB → Class H")&&promptText.includes("NON OS"),"named device confirmation");
+  window.confirm=()=>true;
   store[12].push(...Array(24).fill(0),68,83,80,7);
   $("refresh").click();await wait();
   assert($("extended").disabled&&$("ratePolicy").textContent.includes("6 bands")&&!$("bypass").disabled&&$("peqOn").disabled,"DSP negotiation");
