@@ -89,6 +89,16 @@ The blue line previews the filters before attenuation and other effects.
 
 Playback DSP
 
+Live preview works with v18 firmware. Start at low volume. Bass, AnalogX,
+Tube, crossfeed, surround and DSP attenuation update in RAM after a short
+pause. Effects can briefly restart. Choose Apply changes to save startup
+settings or Discard to restore the previous values. Read settings and
+Disconnect also undo previews. If you force-close the page, the preview
+may remain audible until the DAC loses power.
+
+PEQ, headroom, volume, bypass and USB mode still use explicit controls.
+Save to slot stores a named snapshot separately from startup settings.
+
 Use the matching v18 controller. Start with low volume. Pause all audio
 before applying changes. UAC2 playback modes
 

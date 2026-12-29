@@ -214,6 +214,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <p class="hint">Windows can keep a previous sample rate after the DAC switches modes.</p>
 <p class="hint">Pause playback. In Windows Sound settings, select the Black Pearl output for the current mode (TE-C on older firmware). Check the volume and set Format to 48 kHz or 96 kHz. Windows may remember a different volume and format for each output. Restart any open audio apps.</p></details>
 </div><div><p class="hint" id="fxInfo" aria-live="polite"></p>
+<p id="liveHint" class="hint" hidden>Start at low volume. Effects and attenuation preview live. Select Apply changes to save.</p>
 <label class="row line" for="preamp">DSP attenuation<output id="preampVal">—</output></label>
 <input type="range" min="0" max="18" step="1" id="preamp" disabled>
 <p class="hint">Bass can clip at full level. Try 9 dB attenuation first. Applying settings restarts the effects.</p>
@@ -686,6 +687,7 @@ $("bankLoad").onclick=()=>withPreset(async(token,p,i)=>{
  if(changes().some(k=>!fxKeys.includes(k)))return note("Apply or discard pending device settings first.",true);
  if(!demo&&mode!==base.skip){
   if(!confirm("This preset uses "+outputs[mode]+". Pause playback and remove headphones. Switch modes, reconnect and recall slot "+(i+1)+" again? Unsaved edits will be lost."))return;
+  await restorePreview(token);
   edit.skip=mode;
   await persist(token);check(token);
   draftDirty=false;
@@ -695,6 +697,7 @@ $("bankLoad").onclick=()=>withPreset(async(token,p,i)=>{
  }
  if(!demo&&!confirm("Recall "+p.name+"? This replaces the working PEQ and effects, including unsaved changes. Pause playback and unplug headphones first."))return;
  note("Recalling "+p.name+"…");
+ await restorePreview(token);
  if(demo)await setPresetValue(token,"skip",mode);
  edit={...base};
  await setPresetValue(token,"peqOn",0);
@@ -834,6 +837,7 @@ function render(){
  }
  if(edit.peqOn!==base.peqOn||edit.headroom!==base.headroom)$("skip").disabled=$("extended").disabled=true;
  $("fxInfo").hidden=bypassed;
+ $("liveHint").hidden=!hasBank||bypassed;
  if(bypassed){
   $("peqOn").disabled=$("headroom").disabled=true;
   $("peqOn").checked=false;
@@ -869,6 +873,70 @@ function render(){
  updater.sync();
  $("balance").disabled=$("left").disabled||$("right").disabled;
 }
+// Only these command 31 setters change RAM without writing a profile,
+// changing USB identity or switching the DAC's volume source.
+const previewKeys=new Set(["tube","bass","cross","delay","bassMode","bassHz","tubeMix",
+ "crossHz","crossTime","side","surroundMix","analog","bassOn","diffOn","preamp"]);
+let previewTimer,previewJob;
+const live=new Map(),queued=new Set();
+function clearPreview(){
+ clearTimeout(previewTimer);
+ queued.clear();live.clear();previewJob=null;
+}
+async function sendPreview(token,k,v){
+ check(token);
+ await exchange(k,v);
+ if(!demo)await sleep(80);
+ check(token);
+ const actual=await exchange(k);
+ check(token);
+ if(actual!==v)throw Error("Could not verify "+k+" preview. Reconnect to check the DAC.");
+ if(v===base[k])live.delete(k);else live.set(k,v);
+}
+async function drainPreview(token){
+ // A single reader owns the HID reply slot. Changes during a write are
+ // coalesced by key, including a slider returning to its original value.
+ while(queued.size){
+  check(token);
+  const k=queued.values().next().value;
+  queued.delete(k);
+  if(edit[k]!==(live.get(k)??base[k]))await sendPreview(token,k,edit[k]);
+ }
+}
+function flushPreview(){
+ clearTimeout(previewTimer);
+ if(previewJob)return previewJob;
+ const token=session;
+ previewJob=drainPreview(token).then(()=>{
+  if(token!==session)return;
+  previewJob=null;
+  if(queued.size)return flushPreview();
+  if(!busy&&live.size)note(demo?"Demo preview. Apply to keep or Discard to restore.":"Effects preview in RAM. Apply changes to save or Discard to restore.");
+ }).catch(error=>{
+  if(token!==session)return;
+  closeSession();
+  note(error.message+" Unsaved effects may remain until the DAC restarts.",true);
+ });
+ return previewJob;
+}
+function schedulePreview(k){
+ if(!hasBank||!previewKeys.has(k)||!valid(k,base[k]))return false;
+ queued.add(k);
+ clearTimeout(previewTimer);
+ previewTimer=setTimeout(flushPreview,150);
+ return true;
+}
+async function restorePreview(token){
+ for(const k of [...live.keys()])await sendPreview(token,k,base[k]);
+}
+function discardPreview(action){
+ clearTimeout(previewTimer);queued.clear();
+ if(!previewJob&&!live.size)return action();
+ return run(async token=>{
+  await restorePreview(token);check(token);
+  action();
+ });
+}
 function change(k,v){
  if(busy||!valid(k,v)||base[k]===undefined)return;
  if(k==="independent"&&(edit.play!==base.play||edit.dacLevel!==base.dacLevel)){
@@ -876,6 +944,7 @@ function change(k,v){
   edit.play=base.play;edit.dacLevel=base.dacLevel;
  }
  edit[k]=v;render();
+ if(schedulePreview(k)&&changes().length)return note("Previewing DSP changes…");
  note(changes().length?"Changes pending. Apply to "+(demo?"the demo only.":"the connected DAC."):"No pending changes.");
 }
 for(let n=1;n<=5;n++){
@@ -891,9 +960,10 @@ function stepBy(direction){
 $("up").onclick=()=>stepBy(1);
 $("down").onclick=()=>stepBy(-1);
 $("balance").onclick=()=>{change("left",0);change("right",0)};
-$("discard").onclick=()=>{edit={...base};render();note("Pending changes discarded.")};
+$("discard").onclick=()=>discardPreview(()=>{edit={...base};render();note("Pending changes discarded.")});
 function closeSession(){
  session++;
+ clearPreview();
  hasBank=false;bankNames=[];demoBank=[];selectSlot();
  const old=device;
  if(pending)pending.finish(Error("Disconnected"));
@@ -906,7 +976,10 @@ async function run(task){
  if(busy)return;
  const token=session;
  busy=true;render();
- try{await task(token)}
+ try{
+  if(previewJob||queued.size){await flushPreview();check(token)}
+  await task(token);
+ }
  catch(e){
   if(session===token){
    const error=e.message||String(e);
@@ -928,6 +1001,7 @@ async function readProfile(token,expected){
  loaded=1;profileName=profile.name;peaks=profile.peaks;suggested=estimatePad(peaks);
 }
 async function readAll(token,discardDraft=false){
+ if(discardDraft)await restorePreview(token);
  const fresh={};
  for(const k of ["version",...Object.keys(fields)]){
   check(token);note("Reading "+k+"…");
@@ -948,7 +1022,7 @@ async function readAll(token,discardDraft=false){
  note(outside.length?"Outside standard steps. Original values kept until edited: "+outside.join(", "):demo?"Demo only. No device is connected.":"Settings read from the DAC.");
 }
 $("connect").onclick=()=>{
- if(device)return closeSession();
+ if(device)return discardPreview(closeSession);
  if(!navigator.hid)return note("WebHID is unavailable. Open Pearl Control in desktop Edge or Chrome.",true);
  run(async token=>{
   const devices=await navigator.hid.requestDevice({filters:[{vendorId:0x3302,productId:0x43e8}]});
@@ -964,7 +1038,7 @@ $("connect").onclick=()=>{
 };
 if(navigator.hid)navigator.hid.addEventListener("disconnect",e=>{if(e.device===device)closeSession()});
 $("demo").onclick=()=>{
- if(demo)return closeSession();
+ if(demo)return discardPreview(closeSession);
  loaded=0;peaks=[];profileName="";suggested=null;
  demoSlots=[];hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
@@ -999,6 +1073,10 @@ $("apply").onclick=()=>{
  run(async token=>{
   const save=!demo&&hasFx&&keys.some(k=>k==="dre"||volumeKey(k)||fxKeys.includes(k));
   for(const k of keys){
+   if(live.get(k)===edit[k]){
+    // Already verified in RAM. Keep the original baseline until save succeeds.
+    continue;
+   }
    if(k==="skip"&&save)await persist(token);
    check(token);note("Applying "+k+"…");
    await exchange(k,edit[k]);
@@ -1024,6 +1102,9 @@ $("apply").onclick=()=>{
    if(!demo)await sleep(50);
   }
   if(save&&!keys.includes("skip"))await persist(token);
+  check(token);
+  for(const [k,v] of live)base[k]=v;
+  live.clear();
   if(!demo&&keys.includes("dre")){
    note((save?"DRE choice saved. ":"")+dreLabel(),dreStatus>=3);
    return;
@@ -1547,7 +1628,7 @@ const updater=(()=>{
  $("fwClean").onchange=()=>{$("fwReady").checked=false;sync()};
  $("resetApp").onclick=()=>{
   if(working||busy||rom||failed)return;
-  if(confirm("Reload Pearl Control and discard all unsaved changes? This closes the app connection and leaves the DAC unchanged."))location.reload();
+  if(confirm("Reload Pearl Control and discard all unsaved changes? This closes the app connection."))discardPreview(()=>location.reload());
  };
  $("fwReady").onchange=sync;
  async function pick(filter){
@@ -1557,7 +1638,7 @@ const updater=(()=>{
  }
  $("fwEnter").onclick=()=>task(async()=>{
   if(!image||rom)return;
-  if(changes().length||draftDirty)throw Error("Apply or discard pending edits before restarting the DAC.");
+  if(changes().length||draftDirty||live.size||previewJob||queued.size)throw Error("Apply or discard pending edits before restarting the DAC.");
   const dev=device||await pick(fw.APP);
   if(dev.vendorId!==fw.APP.vendorId||dev.productId!==fw.APP.productId||!fw.hasReport(dev,"outputReports",ID,63))
    throw Error("Choose the Black Pearl audio control interface.");
@@ -1626,7 +1707,7 @@ const updater=(()=>{
   if(e.device!==rom||working)return;
   release();status("USB20 disconnected. Reconnect and run the device check again.",true);render();
  });
- window.addEventListener("beforeunload",e=>{if(writing){e.preventDefault();e.returnValue=true}});
+ window.addEventListener("beforeunload",e=>{if(writing||(!demo&&(live.size||previewJob))){e.preventDefault();e.returnValue=true}});
  return {sync};
 })();
 

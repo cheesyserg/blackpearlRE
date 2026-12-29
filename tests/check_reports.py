@@ -222,7 +222,11 @@ controls=js("""
 console.log(JSON.stringify(fxKeys.map((k,i)=>[[...encode(k,[1,45,115,12,178,0,1,75,63,55,14,0,72,6,2,1,1,9,2][i])],[...encode(k)]])))
 """)
 for i,(write,read) in enumerate(controls):
-    if i not in (5,13,18):send(write)
+    if i not in (5,13,18):
+        send(write)
+        assert send(read)[7:9]==write[7:9]
+        assert not writes, "RAM preview unexpectedly wrote flash"
+print("PASS live DSP edits verified in RAM without flash writes")
 send(dre_off)
 send(saves[0])
 assert value(receipt)==6 and writes==[0x3c000],writes

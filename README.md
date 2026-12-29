@@ -25,6 +25,18 @@ the selected slot. Normal updates and Clean install keep all 32 slots.
 Export important presets before a full reflash. Hardware storage still
 needs testing.
 
+### Live DSP preview
+
+Live preview works with v18 firmware. Start at low volume. Bass, AnalogX,
+Tube, crossfeed, surround and DSP attenuation update in RAM after a short
+pause. Effects can briefly restart. Choose Apply changes to save startup
+settings or Discard to restore the previous values. Read settings and
+Disconnect also undo previews. If you force-close the page, the preview
+may remain audible until the DAC loses power.
+
+PEQ, headroom, volume, bypass and USB mode still use explicit controls.
+Save to slot stores a named snapshot separately from startup settings.
+
 ## Updating firmware
 
 [Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). The v17 firmware and updater were tested in simulation. **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
