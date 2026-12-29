@@ -28,6 +28,8 @@ async function tests(){
    assert([...controls].every(el=>el.disabled),"locked EQ controls");
    for(const id of ["saveEq","restoreEq","reset","sort","loadPeq","peqFile","headroom","peqOn"])
     assert($(id).disabled,"locked "+id);
+   assert(!$("peqOn").checked&&!$("skipHint").textContent.includes("PEQ")&&$("fxInfo").hidden,"bypass hides PEQ guidance");
+   assert(!$("ratePolicy").textContent.includes("bands")&&!$("profileInfo").textContent.includes("PEQ on"),"bypass status");
    assert(!$("export").disabled,"export available");
    assert($("peak").textContent==="0 dB"&&[20,105,1000,20000].every(hz=>plot.response(hz)===0),"flat graph and probe");
   };
@@ -41,6 +43,7 @@ async function tests(){
   assert($("responseLabel").textContent==="Pure bypass preview","pending bypass");
   $("discard").click();
   assert(!gain.disabled&&plot.response(105)===curve,"discard restores graph");
+  assert($("skipHint").textContent.includes("PEQ remains available")&&!$("fxInfo").hidden,"restore effects-only guidance");
   // A file read started before bypass must not replace the draft afterwards.
   const reading=$("peqFile").onchange({target:{files:[eqFile]}});
   $("bypass").click();await reading;

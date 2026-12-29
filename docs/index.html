@@ -206,12 +206,12 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <div class="pad"><label class="row" for="headroom">Saved headroom<output id="headroomVal">—</output></label><input type="range" min="0" max="18" step="1" id="headroom" disabled></div></div>
 <section id="effects" class="settings">
 <div class="row"><h1>Effects</h1><div class="tag" id="fxRate"></div></div>
-<div class="settingsGrid"><div><label class="row line"><span><strong>Pure bypass</strong><br><small>Skip PEQ and effects. Keep DAC volume and DRE.</small></span><input id="bypass" type="checkbox" class="toggle" disabled></label>
-<label class="row line"><span><strong>Bypass effects</strong><br><small>Skip ViPER Bass, AnalogX, Tube, crossfeed and surround. Keep DRE and PEQ.</small></span><input id="skip" type="checkbox" class="toggle" disabled></label>
-<label class="row line"><span><strong>Extended sample rate mode</strong><br><small>Enable Bypass effects first. Raise UAC2 playback from 192 to 384 kHz and switch to a separate 5-band PEQ preset saved on the DAC.</small></span><input id="extended" type="checkbox" class="toggle" disabled></label>
+<div class="settingsGrid"><div><label class="row line"><span><strong>Pure bypass</strong><br><small>Disables PEQ and effects. DAC volume and DRE stay active.</small></span><input id="bypass" type="checkbox" class="toggle" disabled></label>
+<label class="row line"><span><strong id="skipTitle">Bypass effects</strong><br><small id="skipHint">Turns off effects only. PEQ remains available.</small></span><input id="skip" type="checkbox" class="toggle" disabled></label>
+<label class="row line"><span><strong>Extended sample rate mode</strong><br><small id="extendedHint"></small></span><input id="extended" type="checkbox" class="toggle" disabled></label>
 <p class="hint" id="ratePolicy" aria-live="polite"></p>
 <details id="winAudio" hidden><summary>No sound or missing formats in Windows?</summary>
-<p class="hint">Windows can keep a previous sample rate after the DAC switches modes. Pure bypass still uses the selected USB rate limit.</p>
+<p class="hint">Windows can keep a previous sample rate after the DAC switches modes.</p>
 <p class="hint">Pause playback. In Windows Sound settings, select the Black Pearl output for the current mode (TE-C on older firmware). Check the volume and set Format to 48 kHz or 96 kHz. Windows may remember a different volume and format for each output. Restart any open audio apps.</p></details>
 </div><div><p class="hint" id="fxInfo" aria-live="polite"></p>
 <label class="row line" for="preamp">DSP attenuation<output id="preampVal">—</output></label>
@@ -579,7 +579,7 @@ function renderBank(){
  for(const id of ["bankSlot","bankName","bankSave","bankImport","bankFile"])$(id).disabled=!ready;
  for(const id of ["bankLoad","bankRename","bankCopy","bankExport"])$(id).disabled=!ready||!filled;
  $("bankHint").textContent=!hasBank?"Connect a v18 DAC or try the demo to use 32 slots.":
-  (demo?"Temporary demo slots. ":"")+"Save captures PEQ and effects. Edited bands enable PEQ on recall. Volume and DRE stay unchanged.";
+  (demo?"Temporary demo slots. ":"")+"Save captures the DSP settings and playback mode. Volume and DRE stay separate.";
 }
 $("bankSlot").onchange=selectSlot;
 $("bankName").oninput=e=>{
@@ -820,22 +820,29 @@ function render(){
  $("extended").disabled=$("skip").disabled||!edit.skip;
  $("extended").checked=edit.skip===2;
  $("winAudio").hidden=!hasFx;
+ const bypassed=eqBypassed();
+ $("skipTitle").textContent=bypassed?"Higher USB rates":"Bypass effects";
+ $("skipHint").textContent=bypassed?"Allows 192 kHz and unlocks Extended mode.":"Turns off effects only. PEQ remains available.";
+ $("extendedHint").textContent=bypassed?"Allows up to 384 kHz.":"Up to 384 kHz with a separate five-band PEQ.";
  const changing=edit.skip!==base.skip;
  const guidance=separateOutputs()?(changing?"Pause playback. After reconnecting, select "+outputs[edit.skip]+" in Windows and check its volume.":"Windows output: "+outputs[base.skip]+"."):(edit.skip<base.skip?"Before applying, set Windows playback to 48 or 96 kHz. A saved higher rate can silence the DAC.":"Pause playback before changing modes. USB will reconnect.");
- $("ratePolicy").textContent=hasFx&&edit.skip!==undefined?"UAC2 · "+policies[edit.skip]+". "+guidance:"";
- $("fxInfo").textContent=!active?"Connect to read the playback mode.":!hasFx?"Playback DSP requires Black Pearl DSP v7 or later.":edit.bypass?"Pure bypass skips all software processing. The selected rate limit still applies.":edit.peqOn?"Custom PEQ selected.":base.skip===2?"Extended PEQ off. Playback is flat before input attenuation.":"Built-in PEQ path selected.";
+ $("ratePolicy").textContent=hasFx&&edit.skip!==undefined?"UAC2 · "+(bypassed?"Up to "+[96,192,384][edit.skip]+" kHz":policies[edit.skip])+". "+guidance:"";
+ $("fxInfo").textContent=!active?"Connect to read the playback mode.":!hasFx?"Playback DSP requires Black Pearl DSP v7 or later.":edit.peqOn?"Custom PEQ selected.":base.skip===2?"Extended PEQ off. Playback is flat before input attenuation.":"Built-in PEQ path selected.";
  if(switchingSlot()){
   $("peqOn").disabled=$("headroom").disabled=true;
-  $("fxInfo").textContent="Apply and reconnect to load the other saved preset. The profile below belongs to the current mode.";
+  $("fxInfo").textContent="Apply and reconnect to switch working profiles.";
  }
  if(edit.peqOn!==base.peqOn||edit.headroom!==base.headroom)$("skip").disabled=$("extended").disabled=true;
- const bypassed=eqBypassed();
- if(bypassed)$("peqOn").disabled=$("headroom").disabled=true;
+ $("fxInfo").hidden=bypassed;
+ if(bypassed){
+  $("peqOn").disabled=$("headroom").disabled=true;
+  $("peqOn").checked=false;
+ }
  $("translated").hidden=!loaded;
  const limit=bandLimit();
  let used=0;
  $("bandList").textContent=loaded?describe(peaks).split("\n").map((line,i)=>line+(peaks[i]?.gain&&++used>limit?"   (skipped)":"")).join("\n"):"";
- $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(base.peqOn?(base.bypass?"Preset bypassed":"PEQ on"):"Preset off"):"No profile saved");
+ $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(bypassed?"PEQ bypassed":base.peqOn?"PEQ on":"PEQ off"):"No profile saved");
  if(!bypassed){
   $("profileInfo").textContent+=base.peqOn?" · Switch Use PEQ off and apply before replacing.":dirty?" · Apply or discard changes before loading.":"";
   if(loaded&&peaks.filter(b=>b.gain).length>limit)$("profileInfo").textContent+=" · This mode uses the first "+limit+" active bands. The rest stay saved.";
@@ -1097,9 +1104,8 @@ function editorState(){
  graph.setAttribute("aria-label",bypassed?label+" · Flat at 0 dB":"Estimated PEQ magnitude response before attenuation");
  $("probe").hidden=true;
  if(bypassed){
-  $("editorHint").textContent=(!base.bypass?"Apply to enable Pure bypass or discard to resume editing. ":
-   !edit.bypass?"Apply to turn off Pure bypass and resume editing. ":"Turn off Pure bypass in Effects and apply to edit EQ. ")+
-   (draftDirty?"Your unsaved edits are available to export.":"You can still export the preset.");
+  $("editorHint").textContent=!base.bypass?"Apply to bypass PEQ and effects, or discard to resume editing.":
+   !edit.bypass?"Apply to turn off Pure bypass.":"Turn off Pure bypass and apply to edit PEQ.";
  }else $("editorHint").textContent=(draftDirty?"Unsaved edits. ":"")+
  (active.length>limit?"Only the first "+limit+" active bands are plotted and played. ":"")+
  (tooLoud?"Shelf boost is limited to +12 dB. ":"")+
