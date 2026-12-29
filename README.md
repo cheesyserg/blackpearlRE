@@ -1,6 +1,6 @@
 # TRN Black Pearl firmware
 
-[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v18](https://github.com/cheesyserg/blackpearlRE/releases/tag/v18) · [Firmware internals](firmware/target/README.md)
+[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v19](https://github.com/cheesyserg/blackpearlRE/releases/tag/v19) · [Firmware internals](firmware/target/README.md)
 
 Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with two CS43131 converters. The firmware is based on Black Pearl 0.5 and runs the audio processing on the dongle. Once settings are saved, the browser can be closed.
 
@@ -8,13 +8,13 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 ## Device controls
 
-The [local controller](docs/index.html) and [v19 firmware](docs/firmware/Black-Pearl-0.5-v19-preview.bin) support live PCM filter and amplifier previews on both DACs. This is a development build tested in simulation only. Use **Open BIN** for this local build. The online updater follows the latest published release.
+The [local controller](docs/index.html) and [v19 firmware](docs/firmware/Black-Pearl-0.5-v19-live-controls.bin) support live PCM filter and amplifier previews on both DACs. Use **Open BIN** for a downloaded file. The online updater follows the latest published release.
 
 Pause playback and unplug headphones before changing topology. Under **Device**, selecting a filter or topology updates RAM and can briefly restart playback. **Apply changes** saves the choice. **Discard** restores the previous setting. These controls stay separate from DSP preset slots. Older firmware requires **Apply changes** to switch.
 
-The current v19 preview uses normal idle power behavior. It ignores the standby setting from earlier previews. When PCM playback restarts, a short silent lead-in gives the output time to settle while the first audio samples stay buffered. The effects fades are unchanged. The startup queue is finite, and timing and analog output still need testing on real hardware.
+Version 19 uses normal idle power behavior. It ignores the standby setting from earlier previews. When PCM playback restarts, a short silent lead-in gives the output time to settle while the first audio samples stay buffered. The effects fades are unchanged. Some playback starts after silence at 176.4 or 192 kHz may still lose the first part of the audio.
 
-The latest v19 preview also applies **Status LED**, **DRE**, **Pure bypass** and the **Independent volume** slider in RAM. Enable Independent volume and apply the mode first. Lower the level before switching bypass or DRE. DRE may briefly restart PCM and waits for PCM playback if the DAC is idle. **Apply changes** saves the choices and **Discard** restores the prior values. Earlier builds keep their original controls.
+Version 19 also applies **Status LED**, **DRE**, **Pure bypass** and the **Independent volume** slider in RAM. Enable Independent volume and apply the mode first. Lower the level before switching bypass or DRE. DRE may briefly restart PCM and waits for PCM playback if the DAC is idle. **Apply changes** saves the choices and **Discard** restores the prior values. Earlier builds keep their original controls.
 
 If a reply goes missing during connection, a settings read, a DSP profile transfer or save verification, Pearl Control retries the read up to twice. It never repeats a write or flash commit to recover a missing reply. Firmware updates use a separate protocol.
 
@@ -32,9 +32,9 @@ Pearl Control retries a missing preset block up to twice without repeating any w
 
 **Class AB** uses fixed supply rails (0x06). **Class H** adjusts the rails with the signal (0x1E). These are the two choices previously shown under Output register profile. See the [CS43131 datasheet](https://atta.szlcsc.com/upload/public/pdf/source/20241016/41C76C04C46C2737514F6D57BD7B1DC5.pdf#page=33), sections 4.3.1, 7.5.2 and 7.5.10. Register selection has been tested in simulation only.
 
-## v18 DSP presets
+## DSP presets
 
-Open [Pearl Control v18](https://cheesyserg.github.io/blackpearlRE/?v=18) in Edge or Chrome. **Try demo** uses temporary slots. Device storage requires [the v18 BIN](docs/firmware/Black-Pearl-0.5-v18-presets.bin). The firmware and controller have been tested in simulation only.
+Open [Pearl Control v19](https://cheesyserg.github.io/blackpearlRE/?v=19) in Edge or Chrome. **Try demo** uses temporary slots. Device storage requires v18 or later. Preset reads have been tested on hardware. Browser flashing has only been tested in simulation.
 
 Choose one of 32 slots on the DSP page. Enter up to 16 characters, pause
 playback and click Save to slot. This stores the PEQ editor, headroom,
@@ -182,7 +182,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
-| `Black-Pearl-0.5-v19-preview.bin` | `3deb0aaeaae3c640a99c53484f698f8fadf28caf50cc2a2afd3afdd2e788fdf3` |
+| `Black-Pearl-0.5-v19-live-controls.bin` | `3deb0aaeaae3c640a99c53484f698f8fadf28caf50cc2a2afd3afdd2e788fdf3` |
 | `Black-Pearl-0.5-v18-presets.bin` | `353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222` |
 | `Black-Pearl-0.5-v17-dre.bin` | `53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad` |
 | `Black-Pearl-0.5-v16-shelves.bin` | `647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311` |

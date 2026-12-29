@@ -605,7 +605,7 @@ function renderBank(){
   option.textContent=String(i+1).padStart(2,"0")+" · "+(bankIssue?"Unavailable":bankNames[i]||"Empty");
  for(const id of ["bankSlot","bankName","bankSave","bankImport","bankFile"])$(id).disabled=!ready;
  for(const id of ["bankLoad","bankRename","bankCopy","bankExport"])$(id).disabled=!ready||!filled;
- $("bankHint").textContent=bankIssue||(!hasBank?"Connect a v18 DAC or try the demo to use 32 slots.":
+ $("bankHint").textContent=bankIssue||(!hasBank?"Connect a DAC running v18 or later or try the demo to use 32 slots.":
   (demo?"Temporary demo slots. ":"")+"Presets include PEQ, effects, Pure bypass and playback mode. Volume and DRE stay separate.");
 }
 $("bankSlot").onchange=selectSlot;
