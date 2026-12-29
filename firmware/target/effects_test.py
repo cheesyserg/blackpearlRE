@@ -73,7 +73,21 @@ for hz in (44100,48000,88200,96000):
     sub=audio(samples,hz)
     assert sub!=fast
     report(6,0)
+# A high-frequency probe keeps the low-pass contribution small and
+# measures the gain envelope applied to the full signal in Natural Bass.
+report(7,60)
+probe=[x,x,-x,-x]*120
+levels=[]
+for block in range(201):
+    out=audio(probe)
+    if block in (0,99,199,200):
+        levels.append(abs(out[-1])/x)
+assert levels[0]<.01 and .48<levels[1]<.52 and all(.98<v<1.02 for v in levels[2:]),levels
+report(7,80)
+assert audio(probe)[0]==0
 report(15,0)
+assert audio(probe)==probe
+print("PASS Natural Bass gain at 5, 500, 1000, 1005 ms:",[round(v,3) for v in levels])
 for hz in (44100,48000,88200,96000):
     for model in (1,2,3):
         report(14,model)

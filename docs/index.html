@@ -267,7 +267,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <p class="hint">Trim is applied separately to each CS43131. Use Read settings after adjusting the physical buttons.</p>
 </div></div></section>
 <section id="hardware" class="page settings" hidden>
-<h1>Device</h1><div class="settingsGrid"><div><h2>PCM filter</h2><p class="hint">Changing filters may briefly interrupt playback.</p>
+<h1>Device</h1><p class="hint" id="previewHint" role="status"></p><div class="settingsGrid"><div><h2>PCM filter</h2><p class="hint">Changing filters may briefly interrupt playback.</p>
 <div id="filters" role="group" aria-label="PCM filter"></div>
 <label class="row line"><span><strong>Status LED</strong><br><small>Show playback and button activity</small></span><input id="led" type="checkbox" class="toggle" disabled></label>
 </div><div>
@@ -493,6 +493,7 @@ function encode(k,v){
  data[1]=k==="version"?12:fields[k][0];
  const trim=k==="left"||k==="right",offset=k==="play"||k==="capture";
  data[2]=trim?4:offset?2:1;
+ if(k==="version")view.setUint32(27,0x3f565250,true);
  if(k==="version")view.setUint32(55,0x3f385042,true);
  if(k==="version")view.setUint32(19,0x3f514550,true);
  if(k==="version")view.setUint32(47,0x3f4c4f56,true);
@@ -513,6 +514,16 @@ function encode(k,v){
   else data[3]=v;
  }
  return data;
+}
+const previewTag=0x01565250;
+const boardKey=k=>k==="filter"||k==="mode";
+function boardPacket(k,v){
+ if(!boardKey(k)||v!==undefined&&!valid(k,v))throw Error("Invalid device preview.");
+ const a=new Uint8Array(63);
+ a[0]=v===undefined?128:1;a[1]=35;a[2]=2;a[4]=Number(k==="mode");
+ if(v!==undefined)a[3]=v-Number(k==="filter");
+ new DataView(a.buffer).setUint32(27,previewTag,true);
+ return a;
 }
 function decode(k,d){
  if(k==="dacLevel")return -d.getUint8(3)/2;
@@ -575,7 +586,7 @@ function bankPacket(slot,chunk,data){
 }
 let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},simulation={};
 let demoSlots=[];
-let hasBank=false,bankNames=[],demoBank=[];
+let hasPreview=false,hasBank=false,bankNames=[],demoBank=[];
 const slotIndex=()=>Number($("bankSlot").value);
 for(let i=0;i<32;i++)$("bankSlot").add(new Option("",String(i)));
 function selectSlot(){
@@ -770,6 +781,11 @@ function onInput(e){
  const d=e.data,r=pending;
  if(!r||e.target!==device||e.reportId!==ID||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==r.request[1])return;
  if(r.request[1]===22&&d.getUint8(3)!==r.request[3])return;
+ if(r.key==="version")hasPreview=d.getUint32(31,true)===previewTag;
+ if(r.request[1]===35){
+  if(d.getUint32(31,true)!==previewTag||d.getUint8(4)!==r.request[4])return;
+  return r.finish(null,d.getUint8(3)+Number(r.key==="filter"));
+ }
  if(r.key==="version")hasBank=d.getUint32(59,true)===bankTag;
  if(r.key==="bank"){
   if(d.getUint32(43,true)!==bankTag||d.getUint8(4)!==r.request[4]||d.getUint8(5)!==r.request[5])return;
@@ -836,6 +852,7 @@ function render(){
  $("refresh").disabled=!active||busy;
  $("version").textContent=base.version?"FW "+base.version+(hasShelves&&!demo?" · Shelf EQ":""):"USB DAC";
  $("apply").disabled=$("discard").disabled=!ready||!dirty;
+ $("previewHint").textContent=hasPreview?"Filter and amplifier changes preview immediately. Apply changes to save, or Discard to restore.":ready?"Filter and amplifier changes require Apply on this firmware.":"Connect to check live preview support.";
  $("apply").textContent=demo?"Apply in demo":"Apply changes";
  for(const k of Object.keys(fields)){
   const v=edit[k],enabled=ready&&(valid(k,v)||($(k)?.type==="range"&&Number.isFinite(v)));
@@ -916,18 +933,18 @@ function render(){
 // changing USB identity or switching the DAC's volume source.
 const previewKeys=new Set(["tube","bass","cross","delay","bassMode","bassHz","tubeMix",
  "crossHz","crossTime","side","surroundMix","analog","bassOn","diffOn","preamp"]);
-let previewTimer,previewJob;
+let previewFrame,previewJob;
 const live=new Map(),queued=new Set();
 function clearPreview(){
- clearTimeout(previewTimer);
+ cancelAnimationFrame(previewFrame);
  queued.clear();live.clear();previewJob=null;
 }
 async function sendPreview(token,k,v){
  check(token);
- await exchange(k,v);
- if(!demo)await sleep(80);
+ const board=boardKey(k);
+ await exchange(k,v,board?boardPacket(k,v):undefined);
  check(token);
- const actual=await exchange(k);
+ const actual=await exchange(k,undefined,board?boardPacket(k):undefined);
  check(token);
  if(actual!==v)throw Error("Could not verify "+k+" preview. Reconnect to check the DAC.");
  if(v===base[k])live.delete(k);else live.set(k,v);
@@ -943,33 +960,33 @@ async function drainPreview(token){
  }
 }
 function flushPreview(){
- clearTimeout(previewTimer);
+ cancelAnimationFrame(previewFrame);
  if(previewJob)return previewJob;
  const token=session;
  previewJob=drainPreview(token).then(()=>{
   if(token!==session)return;
   previewJob=null;
   if(queued.size)return flushPreview();
-  if(!busy&&live.size)note(demo?"Demo preview. Apply to keep or Discard to restore.":"Effects preview in RAM. Apply changes to save or Discard to restore.");
+  if(!busy&&live.size)note(demo?"Demo preview. Apply to keep or Discard to restore.":"Preview in RAM. Apply changes to save or Discard to restore.");
  }).catch(error=>{
   if(token!==session)return;
   closeSession();
-  note(error.message+" Unsaved effects may remain until the DAC restarts.",true);
+  note(error.message+" Unsaved changes may remain until the DAC restarts.",true);
  });
  return previewJob;
 }
 function schedulePreview(k){
- if(!hasBank||!previewKeys.has(k)||!valid(k,base[k]))return false;
+ if(!(boardKey(k)?hasPreview:hasBank&&previewKeys.has(k))||!valid(k,base[k]))return false;
  queued.add(k);
- clearTimeout(previewTimer);
- previewTimer=setTimeout(flushPreview,150);
+ cancelAnimationFrame(previewFrame);
+ previewFrame=requestAnimationFrame(flushPreview);
  return true;
 }
 async function restorePreview(token){
  for(const k of [...live.keys()])await sendPreview(token,k,base[k]);
 }
 function discardPreview(action){
- clearTimeout(previewTimer);queued.clear();
+ cancelAnimationFrame(previewFrame);queued.clear();
  if(!previewJob&&!live.size)return action();
  return run(async token=>{
   await restorePreview(token);check(token);
@@ -983,7 +1000,7 @@ function change(k,v){
   edit.play=base.play;edit.dacLevel=base.dacLevel;
  }
  edit[k]=v;render();
- if(schedulePreview(k)&&changes().length)return note("Previewing DSP changes…");
+ if(schedulePreview(k)&&changes().length)return note("Previewing changes…");
  note(changes().length?"Changes pending. Apply to "+(demo?"the demo only.":"the connected DAC."):"No pending changes.");
 }
 pcmFilters.forEach(([name,description],i)=>{
@@ -1007,7 +1024,7 @@ $("discard").onclick=()=>discardPreview(()=>{edit={...base};render();note("Pendi
 function closeSession(){
  session++;
  clearPreview();
- hasBank=false;bankNames=[];demoBank=[];selectSlot();
+ hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
  const old=device;
  if(pending)pending.finish(Error("Disconnected"));
  suggested=null;hasShelves=hasVolume=false;hasFx=false;loaded=rate=0;peaks=[];profileName="";hasDre=false;dreStatus=dreMask=0;device=null;busy=demo=false;base={};edit={};
@@ -1060,12 +1077,21 @@ async function readAll(token,discardDraft=false){
  }
  await readNames(token);
  check(token);base=fresh;edit={...base};
+ // A tab may have closed mid-preview. Recover the unsaved choices separately
+ // from the normal board readback so Discard still has the correct baseline.
+ if(hasPreview&&!demo)for(const k of ["filter","mode"]){
+  check(token);
+  const value=await exchange(k,undefined,boardPacket(k));
+  check(token);
+  if(!valid(k,value))throw Error("Invalid device preview readback.");
+  if(value!==base[k]){live.set(k,value);edit[k]=value}
+ }
  if(discardDraft){
   drafts.clear();
   resetEditor();
  }else if(!selectDraft()&&!draftDirty)resetEditor();
  const outside=Object.keys(fields).filter(k=>k in base&&!valid(k,base[k]));
- note(outside.length?"Outside standard steps. Original values kept until edited: "+outside.join(", "):demo?"Demo only. No device is connected.":"Settings read from the DAC.");
+ note(live.size?"Unsaved device preview detected. Apply changes to save or Discard to restore.":outside.length?"Outside standard steps. Original values kept until edited: "+outside.join(", "):demo?"Demo only. No device is connected.":"Settings read from the DAC.");
 }
 $("connect").onclick=()=>{
  if(device)return discardPreview(closeSession);
@@ -1088,7 +1114,7 @@ $("demo").onclick=()=>{
  if(demo)return discardPreview(closeSession);
  pendingRecall=null;
  loaded=0;peaks=[];profileName="";suggested=null;
- demoSlots=[];hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
+ demoSlots=[];hasPreview=hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
 };
 async function writeProfile(token,data,recall=false){
@@ -1123,7 +1149,7 @@ $("apply").onclick=()=>{
  run(async token=>{
   const save=!demo&&hasFx&&keys.some(k=>k==="dre"||volumeKey(k)||fxKeys.includes(k));
   for(const k of keys){
-   if(live.get(k)===edit[k]){
+   if(!boardKey(k)&&live.get(k)===edit[k]){
     // Already verified in RAM. Keep the original baseline until save succeeds.
     continue;
    }
@@ -1434,6 +1460,7 @@ const PearlFirmware=(()=>{
   [0x9f6d3b,{version:14,sha:"8135cf69f6e546f5c6900cdad6fbc5004ef0df94a360f98418fe93f88d681c0a"}],
   [0xa0caeb,{version:15,sha:"fb35167c0033929daad7fa21aa5ee1cf14de0bd638e3b84322b0a3cf3c4e2c74"}],
   [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}],
+  [0xa2dd1b,{version:19,sha:"a420eeb3c68bfec2ce1f08fca8ca4b3d2dc355e10c0f505f7bf9261c70a42654"}],
   [0xa24303,{version:18,sha:"7e764dbdc53828093adfa5e0237c42973d0dcf40b0368a266b7387fdd87ae592"}],
   [0xa107c1,{version:17,sha:"af364720a1d50a44bd72b88c37636e10c6fd415991f09f3fbb8af35cee4cfc4c"}]
  ]);

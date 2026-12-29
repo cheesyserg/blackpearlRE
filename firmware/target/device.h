@@ -12,6 +12,7 @@ void select_endpoint(u32);
 
 /* Zero follows the host. 1..121 select 0..120 half-dB attenuation steps. */
 extern volatile u8 dac_level, host_mute;
+u32 playback_option(u32);
 void volume_report(u32 packet,u32 report,u32 direction);
 void volume_step(int direction);
 void refresh_volume(void);

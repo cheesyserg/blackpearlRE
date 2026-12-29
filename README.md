@@ -8,7 +8,11 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 ## Device controls
 
-Under **Device**, choose the PCM filter and amplifier topology, then select **Apply changes**. Pause playback and unplug headphones before switching. These settings apply to both DACs and stay separate from the DSP preset slots. Existing v18 firmware supports both controls.
+The [local controller](docs/index.html) and [v19 firmware](docs/firmware/Black-Pearl-0.5-v19-preview.bin) support live PCM filter and amplifier previews on both DACs. This is a development build tested in simulation only. Use **Open BIN** for this local build. The online updater follows the latest published release.
+
+Pause playback and unplug headphones before changing topology. Under **Device**, selecting a filter or topology updates RAM and can briefly restart playback. **Apply changes** saves the choice. **Discard** restores the previous setting. These controls stay separate from DSP preset slots. Older firmware requires **Apply changes** to switch.
+
+During a drag, Pearl Control combines repeated preview changes and verifies one HID request at a time. PEQ faders update the browser graph locally and send no HID reports while moving.
 
 | PCM filter | Response |
 | --- | --- |
@@ -49,9 +53,8 @@ needs testing.
 
 ### Live DSP preview
 
-Live preview works with v18 firmware. Start at low volume. Bass, AnalogX,
-Tube, crossfeed, surround and DSP attenuation update in RAM after a short
-pause. Effects can briefly restart. Choose Apply changes to save startup
+Live DSP preview works with v18 and later. Start at low volume. Bass, AnalogX,
+Tube, crossfeed, surround and DSP attenuation update in RAM as you edit. Effects can briefly restart. Choose Apply changes to save startup
 settings or Discard to restore the previous values. Read settings and
 Disconnect also undo previews. If you force-close the page, the preview
 may remain audible until the DAC loses power.
@@ -121,7 +124,7 @@ For a playback check, start at low volume. Play 24-bit PCM, pause through a few 
 
 ## Recovery and button diagnostics
 
-Connect with no buttons pressed for normal playback. To start recovery on v13 through v18, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
+Connect with no buttons pressed for normal playback. To start recovery on v13 through v19, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
 
 This shortcut runs after board and button initialization, before loading DSP settings. It requires working startup code and USB hardware. It cannot restore a damaged bootloader.
 
@@ -171,6 +174,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
+| `Black-Pearl-0.5-v19-preview.bin` | `49e69a04ab94d12460139ef901a346c24765cc33f789801a58c9118a28050a4c` |
 | `Black-Pearl-0.5-v18-presets.bin` | `353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222` |
 | `Black-Pearl-0.5-v17-dre.bin` | `53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad` |
 | `Black-Pearl-0.5-v16-shelves.bin` | `647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311` |

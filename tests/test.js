@@ -125,13 +125,22 @@ async function tests(){
   assert(encode("play",-3)[4]===253&&encode("right",-1.5)[5]===254&&encode("right",-1.5)[6]===128,"byte order");
   const dev=new EventTarget();
   let writes=0,fx=[0,0,100,0,100,0,0,60,100,70,16,1,100,6,0,0,0,0,0],profiles=[];
+  let packets=0,previewWrites=0;
+  const volatileBoard=[];
   const library=Array.from({length:32},()=>new Uint8Array(192));
   let slots=[],commits=[],levels=[0,100];
   const store={2:[0,250],3:[0,244],17:[2],24:[1],25:[1],29:[0],12:[48,46,53]};
   Object.assign(dev,{collections:[{outputReports:[{reportId:75}]}],async open(){dev.opened=true},async close(){dev.opened=false},
   async sendReport(id,msg){
    assert(id===75&&msg.length===63,"report format");
-   if(msg[1]===34){
+   packets++;
+   if(msg[1]===35){
+    const index=msg[4],view=new DataView(msg.buffer);
+    assert(view.getUint32(27,true)===previewTag&&index<2,"preview tag");
+    if(msg[0]===1){previewWrites++;volatileBoard[index]=msg[3];return}
+    msg[3]=volatileBoard[index]??(index?store[29][0]:store[17][0]-1);
+    view.setUint32(31,previewTag,true);
+   }else if(msg[1]===34){
     assert(new DataView(msg.buffer).getUint32(47,true)===volumeTag,"volume tag");
     if(msg[0]===1){levels[msg[4]]=msg[3];return}
     msg[3]=levels[msg[4]];
@@ -275,7 +284,26 @@ async function tests(){
   $("refresh").click();await wait();
   assert(hasBank&&!$("bankSave").disabled,"v18 capability");
   $("bypass").click();$("apply").click();await wait();
-  editFifth(-3);
+  assert(!hasPreview,"v18 must not auto-write board settings");
+  $("mode").children[0].click();await sleep(100);
+  assert(!previewWrites&&store[29][0]===1,"legacy preview guard");
+  $("discard").click();
+  store[12].splice(28,4,80,82,86,1);
+  $("refresh").click();await wait();
+  assert(hasPreview,"v19 preview negotiated");
+  const previousWrites=writes;
+  for(let j=0;j<100;j++)change("filter",j%4+1);
+  change("mode",0);
+  await sleep(150);
+  assert(volatileBoard[0]===3&&volatileBoard[1]===0&&previewWrites===2&&writes===previousWrites,"coalesced preview only");
+  $("discard").click();await wait();
+  assert(volatileBoard[0]===4&&volatileBoard[1]===1&&writes===previousWrites,"volatile restore");
+  change("filter",2);change("mode",0);$("apply").click();await wait();
+  assert(writes===previousWrites+2&&store[17][0]===2&&store[29][0]===0&&!live.size,"explicit board save");
+  const startPackets=packets;
+  for(let j=0;j<100;j++)editFifth(j%12);
+  editFifth(-3);await sleep(100);
+  assert(packets===startPackets,"PEQ drag must not send HID packets");
   $("bankSlot").value="12";selectSlot();$("bankName").value="Extended edit";
   $("bankSave").click();await wait();
   const storedFive=unpackPreset(library[12]);

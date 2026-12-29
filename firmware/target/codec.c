@@ -149,7 +149,7 @@ AT(codec_helpers) static void start_pair(void)
 AT(codec_helpers) static void route_pair(u32 dsd)
 {
     u32 route=BYTE(GP(0x1541c)) ? 3 : 1;
-    const u32 cfg[]={1,0,1,route,dsd,!!BYTE(GP(0x15f52))};
+    const u32 cfg[]={1,0,1,route,dsd,!!playback_option(1)};
     output_mode(0,cfg);
     output_mode(1,cfg);
 }

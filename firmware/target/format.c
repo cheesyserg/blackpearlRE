@@ -37,7 +37,7 @@ AT(pcm_format) int pcm_format(u32 chip,const u32 *cfg)
     dac_write(dev,0x5000b,13+mode);
     u8 old=0;
     dac_read(dev,0x90000,&old);
-    u32 filter=BYTE(GP(0x15f4a));
+    u32 filter=playback_option(0);
     if (filter<=4)
         dac_write(dev,0x90000,(old&31)|(filter==4 ? 32 : filter<<6));
     dac_write(dev,0x90003,0xa0);

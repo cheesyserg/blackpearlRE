@@ -50,6 +50,27 @@ def program(m,pc,size,arg):
     writes.append(off)
     m.mem_write(0x48000000+off,bytes(m.mem_read(src,n)))
 m.hook_add(UC_HOOK_CODE,program,begin=0x82200,end=0x82200)
+assert version[31:35]==[80,82,86,1]
+preview_cases=js("""
+console.log(JSON.stringify([["filter",4],["mode",1]].map(([k,v])=>[
+ [...boardPacket(k,v)],[...boardPacket(k)],[...encode(k)],[...encode(k,v)]
+])))
+""")
+for i,(preview,read,normal,commit) in enumerate(preview_cases):
+    before=send(normal)[3]
+    send(preview)
+    response=send(read)
+    assert response[31:35]==[80,82,86,1] and response[3]==preview[3]
+    assert send(normal)[3]==before and not writes
+    for offset,val in [(3,5 if not i else 2),(4,2),(27,0)]:
+        bad=preview.copy()
+        bad[3]=0
+        bad[offset]=val
+        send(bad)
+        assert send(read)[3]==preview[3] and not writes
+    send(commit)
+    assert send(normal)[3]==commit[3] and send(read)[3]==preview[3]
+print("PASS device preview negotiation, bounds and explicit filter/amp commit")
 assert version[59:63]==[66,80,56,1]
 bank=js("""
 const fx=Object.fromEntries(fxKeys.map(k=>[k,fields[k][1]]));

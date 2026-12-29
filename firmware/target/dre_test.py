@@ -123,3 +123,27 @@ for topology,rails in enumerate((0x06,0x1e)):
     init(176400,1)
     assert all(chip[0xb0000]==rails for chip in chips.values())
 print("PASS five PCM filters and Class AB/H register selection on both DACs")
+
+# Leave the ordinary board settings at NON OS / Class H, then preview
+# SLOW-LL and Class AB. An unrelated board save must use the original values.
+def preview_option(index,value):
+    p,ctx=0x122000,0x121000
+    put(m,ctx,2)
+    put(m,ctx+4,p)
+    m.mem_write(p,bytes([75,1,35,2,value,index])+bytes(58))
+    put(m,p+28,0x01565250)
+    call(0x17ea8,0x120000,ctx)
+
+preview_option(0,2)
+preview_option(1,0)
+init()
+for chip in chips.values():
+    assert chip[0x90000]==0x82 and chip[0xb0000]==6
+record=0x123000
+call(ram_offset+0x4a50,gp+0x15f40,record)
+assert m.mem_read(record+14,1)[0]==4 and m.mem_read(record+22,1)[0]==1
+preview_option(0,4)
+preview_option(1,1)
+init()
+assert all(c[0x90000]==0x22 and c[0xb0000]==0x1e for c in chips.values())
+print("PASS RAM preview and discard on both chips, board serialization excludes preview")

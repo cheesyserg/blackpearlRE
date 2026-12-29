@@ -28,7 +28,7 @@ SECTIONS {
     .flash_timing 0x48001368 : { *(.flash_timing) *(.profile_flat) } > FLASH
     .vectors 0x48001500 : { *(.vectors) } > FLASH
     .vector_padding 0x480015ac : { *(.vector_padding) } > FLASH
-    .default_bands 0x480015b0 : { *(.default_bands) *(.shutdown_pair_body) } > FLASH
+    .default_bands 0x480015b0 : { *(.default_bands) *(.preview_change) } > FLASH
     .dac_clock 0x48001640 : { *(.dac_clock) *(.codec_helpers) *(.address_stage) *(.packet) } > FLASH
     .pcm_format 0x480019c0 : { *(.pcm_format) *(.profile_select) *(.format_data) *(.dre_apply) *(.rate_check) *(.vol_refresh) *(.vol_read) } > FLASH
     .dsd_format 0x48001e98 : { *(.dsd_format) *(.settings_allowed) } > FLASH
@@ -100,7 +100,7 @@ SECTIONS {
     .adc_gates 0x48006a60 : { *(.adc_gates) } > FLASH
     .analog_gate 0x48006a98 : { *(.analog_gate) } > FLASH
     .adc_clock_gate 0x48006abc : { *(.adc_clock_gate) } > FLASH
-    .adc_divider 0x48006ae4 : { *(.adc_divider) } > FLASH
+    .adc_divider 0x48006ae4 : { *(.adc_divider) *(.preview_read) } > FLASH
     .adc_rates 0x48006bbc : { *(.adc_rates) } > FLASH
     .adc_port 0x48006c74 : { *(.adc_port) } > FLASH
     .adc_mask 0x48006c8c : { *(.adc_mask) } > FLASH
@@ -119,7 +119,7 @@ SECTIONS {
     .sense_power 0x48007484 : { *(.sense_power) } > FLASH
     .sense_bias 0x480074a8 : { *(.sense_bias) } > FLASH
     .sense_gate 0x480074cc : { *(.sense_gate) } > FLASH
-    .sense_divider 0x480074f4 : { *(.sense_divider) } > FLASH
+    .sense_divider 0x480074f4 : { *(.sense_divider) *(.shutdown_pair_body) } > FLASH
     .sense_rate 0x480075e0 : { *(.sense_rate) } > FLASH
     .sense_active 0x48007640 : { *(.sense_active) } > FLASH
     .eq_mode 0x4800765c : { *(.eq_mode) } > FLASH
@@ -230,7 +230,7 @@ SECTIONS {
     .add_double 0x4800c04e : { *(.add_double) *(.greater_impl) *(.pair_shifts) *(.subtract_impl) } > FLASH
     .multiply_double 0x4800c280 : { *(.multiply_double) *(.fx_space) *(.bank_latest) } > FLASH
     .divide_double 0x4800c51c : { *(.divide_double) *(.settings_write) *(.pack_number) *(.normalize) *(.jam) *(.fx_upload) } > FLASH
-    .widen_float 0x4800c920 : { *(.widen_float) } > FLASH
+    .widen_float 0x4800c920 : { *(.widen_float) *(.preview_value) } > FLASH
     .double_to_int 0x4800c97e : { *(.double_to_int) } > FLASH
     .double_to_count 0x4800c9e4 : { *(.double_to_count) *(.wide_product) } > FLASH
     .int_to_double 0x4800ca4c : { *(.int_to_double) } > FLASH
@@ -289,7 +289,7 @@ SECTIONS {
     .q_fraction 0x1764 : AT(ram_load+0x1764) { *(.q_fraction) } > CODE
     .design_filter 0x1784 : AT(ram_load+0x1784) { *(.design_filter) *(.filter_math) } > CODE
     .design_band 0x1ecc : AT(ram_load+0x1ecc) { *(.design_band) *(.fraction_body) } > CODE
-    .apply_setting 0x20d8 : AT(ram_load+0x20d8) { *(.apply_setting) } > CODE
+    .apply_setting 0x20d8 : AT(ram_load+0x20d8) { *(.apply_setting) *(.preview_state) } > CODE
     .button_repeat 0x213c : AT(ram_load+0x213c) { *(.button_repeat) *(.eq_defaults_impl) *(.fx_front) } > CODE
     .read_key_pin 0x2354 : AT(ram_load+0x2354) { *(.read_key_pin) } > CODE
     .scan_tick 0x237c : AT(ram_load+0x237c) { *(.scan_tick) } > CODE
@@ -308,7 +308,7 @@ SECTIONS {
     .schedule_gain 0x28e4 : AT(ram_load+0x28e4) { *(.schedule_gain) } > CODE
     .body8 0x292c : AT(ram_load+0x292c) { *(.body8) *(.recovery_attach) *(.profile_check) } > CODE
     .body11 0x29d0 : AT(ram_load+0x29d0) { *(.body11) } > CODE
-    .body9 0x2a04 : AT(ram_load+0x2a04) { *(.body9) *(.body11_impl) } > CODE
+    .body9 0x2a04 : AT(ram_load+0x2a04) { *(.body9) *(.body11_impl) *(.preview_report) } > CODE
     .body10 0x2be8 : AT(ram_load+0x2be8) { *(.body10) } > CODE
     .uac1_entry 0x2bf4 : AT(ram_load+0x2bf4) { *(.uac1_entry) } > CODE
     .uac1_out 0x2c30 : AT(ram_load+0x2c30) { *(.uac1_out) } > CODE
@@ -380,7 +380,7 @@ SECTIONS {
     .reset_mask 0x5828 : AT(ram_load+0x5828) { *(.reset_mask) } > CODE
     .prepare_capture 0x584c : AT(ram_load+0x584c) { *(.prepare_capture) } > CODE
     .configure_resampler 0x588c : AT(ram_load+0x588c) { *(.configure_resampler) *(.pll_wait_lock_impl) } > CODE
-    .configure_capture 0x59e4 : AT(ram_load+0x59e4) { *(.configure_capture) } > CODE
+    .configure_capture 0x59e4 : AT(ram_load+0x59e4) { *(.configure_capture) *(.device_report) } > CODE
     .load_resampler 0x5b18 : AT(ram_load+0x5b18) { *(.load_resampler) } > CODE
     .capture_setup 0x5bb0 : AT(ram_load+0x5bb0) { *(.capture_setup) *(.reprime) } > CODE
     .clear_state_four 0x5bf4 : AT(ram_load+0x5bf4) { *(.clear_state_four) } > CODE

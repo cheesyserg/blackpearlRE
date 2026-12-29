@@ -23,6 +23,37 @@ AT(restart_audio) static void restart_audio(void)
     BYTE(PLAY+40)=0;
     REG(PLAY+48)=0;
 }
+/* Preview never modifies BOARD. A pending LED/trim save therefore cannot
+   accidentally persist a filter or amplifier preview. Zero means no override. */
+#define PREVIEW_TAG 0x01565250u
+static volatile u8 preview[2] __attribute__((section(".preview_state")))={0,0};
+AT(preview_value) u32 playback_option(u32 i)
+{
+    u32 value=preview[i];
+    return value?value-1:BYTE(BOARD+(i?18:10));
+}
+AT(preview_change) static void playback_change(u32 i,u32 value,u32 commit)
+{
+    u32 previous=playback_option(i);
+    volatile u8 *saved=(volatile u8 *)(BOARD+(i?18:10));
+    if(commit) *saved=value;
+    preview[i]=value==*saved?0:value+1;
+    if(previous!=value) restart_audio();
+}
+AT(preview_read) static void preview_read(u32 packet,u32 p,u32 i)
+{
+    BYTE(p+4)=playback_option(i);
+    REG(p+32)=PREVIEW_TAG;
+    send_block(packet,p,64);
+}
+AT(preview_report) static void preview_report(u32 packet,u32 p,u32 direction)
+{
+    u32 i=BYTE(p+5),value=BYTE(p+4);
+    if(i>1 || REG(p+28)!=PREVIEW_TAG) return;
+    if(direction==128) preview_read(packet,p,i);
+    else if(direction==1 && value<=(i?1:4)) playback_change(i,value,0);
+}
+
 static inline __attribute__((always_inline)) u32 band_address(u32 bank,u32 band,u32 small)
 {
     return CFG+(small?0xad6+160*bank:56+200*bank)+20*band;
@@ -95,7 +126,7 @@ AT(set_audio) void set_audio(u32 p)
     case 10:
         if(v<10) { REG(CFG+16+4*v)=HALF(p+6); eq_upload(CFG+16,v); }
         return;
-    case 17: BYTE(BOARD+10)=v-1; restart_audio(); break;
+    case 17: if(v<1 || v>5) return; playback_change(0,v-1,1); break;
     case 22: {
         u32 ch=!!v;
         u32 trim=BYTE(p+6)*256+BYTE(p+7);
@@ -105,6 +136,7 @@ AT(set_audio) void set_audio(u32 p)
         break;
     }
     case 23:
+        preview[0]=preview[1]=0;
         BYTE(BOARD+30)=1; BYTE(BOARD+29)=1; BYTE(BOARD+10)=0;
         restart_audio();
         HALF(FMT+196)=0; HALF(FMT+194)=0;
@@ -121,7 +153,7 @@ AT(set_audio) void set_audio(u32 p)
         BYTE(BOARD+24)=v;
         break;
     case 26: update_band(p,1); return;
-    case 29: BYTE(BOARD+18)=v; restart_audio(); break;
+    case 29: if(v>1) return; playback_change(1,v,1); break;
     default: return;
     }
     schedule_gain(2000);
@@ -157,12 +189,19 @@ AT(get_audio) void get_audio(u32 packet,u32 p)
     send_block(packet,p,64);
 }
 
+AT(device_report) static void device_report(u32 packet,u32 p,u32 direction)
+{
+    if(BYTE(p+2)==35) preview_report(packet,p,direction);
+    else volume_report(packet,p,direction);
+}
+
 extern void request_reset(void) __attribute__((noreturn));
 
 /* Only the 0x4b report belongs to this service. Consume recognized reports
    once, including unsupported commands, without touching any other report. */
 AT(profile_caps) static void profile_capabilities(u32 report)
 {
+    if (REG(report+28)==0x3f565250) REG(report+32)=PREVIEW_TAG; /* PRV? */
     if (REG(report+56)==0x3f385042) REG(report+60)=0x01385042; /* BP8? */
     if (REG(report+48)==0x3f4c4f56) REG(report+52)=VOL_TAG;
     if (REG(report+20)==0x3f514550) REG(report+24)=0x01514550; /* PEQ? */
@@ -181,7 +220,7 @@ AT(process_audio_report) u32 process_audio_report(u32 packet,u32 context)
         }
         /* No raw device memory or flash transactions on this interface. */
         if (command==12 && direction==GET) profile_capabilities(report);
-        if (command==34) volume_report(packet,report,direction);
+        if (command==34 || command==35) device_report(packet,report,direction);
         else if (command==33 && direction==GET) {
             extern void key_report(u32,u32);
             key_report(packet,report);

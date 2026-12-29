@@ -147,3 +147,35 @@ at values[5]. The two PEQ records continue to own actual PEQ selection.
 Zero restores linked mode. 81 through 121 restore independent mode
 at 80 through 120 attenuation steps. Earlier firmware may reject
 independent snapshots. Revert to Linked and apply before downgrading.
+
+## v19 device preview
+
+Version GET with PRV? at offset 28 returns PRV version 1 at 32, including
+the report ID in both offsets. Command 35 requires that version tag at 28.
+Byte 5 selects PCM filter (0) or amplifier (1). SET takes a zero-based
+filter index 0–4 or topology 0–1 at byte 4. GET returns the effective
+value at 4 and the tag at 32. This verifies the requested configuration,
+not physical I2C readback. Playback restart is requested only on a change.
+
+The two overrides are in initialized SRAM outside the board record.
+Commands 17 and 29 still read the board values and schedule persistence
+on SET. A matching commit clears the override without another restart.
+A preview equal to the board value clears that override without scheduling
+a save. On reconnect, Pearl Control compares both readbacks and offers
+Apply or Discard for outstanding changes.
+
+## Fade-in investigation
+
+Natural Bass and Subwoofer multiply the input by v.fade before filtering.
+vip_init resets the envelope and sets its step to 1/sample rate per stereo
+frame. The simulated 48 kHz Natural Bass probe in effects_test.py measures
+half amplitude at 500 ms and full amplitude at one second. AnalogX separately
+mutes the first quarter second. Changes that mark fx.dirty and PCM restarts
+can retrigger both. Disabling Bass and AnalogX isolates those two paths.
+
+Idle detection in playback.c and events.c can reset playback after silence.
+It does not calculate the Bass ramp. Compare continuous playback, restart
+after silence and Pure bypass on hardware before attributing a remaining
+fade to power management. A separate Bass fade switch could initialize
+the envelope at unity, but would need transient testing. No startup
+protection, fade or power policy was changed for v19.

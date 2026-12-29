@@ -34,9 +34,9 @@ selected file. It leaves saved settings on the DAC unchanged.
 
 The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
-string alone cannot distinguish builds. The v18 build has SHA-256
+string alone cannot distinguish builds. The v19 build has SHA-256
 
-353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222
+49e69a04ab94d12460139ef901a346c24765cc33f789801a58c9118a28050a4c
 
 DRE is experimental. Saved On settings load as Stock in v17. Start with
 headphones unplugged and volume low. Select DRE Off, apply, play PCM,
@@ -62,7 +62,10 @@ On Device, select FAST-LL, FAST-PC, SLOW-LL, SLOW-PC or NON OS.
 LL means low latency, PC means phase compensated and NON OS emulates
 non-oversampling. Amplifier topology selects Class AB (fixed supply
 rails) or Class H (adaptive rails) on both DACs. Pause playback and
-unplug headphones before applying. Tested in simulation only.
+unplug headphones before switching. On v19 these choices preview in RAM
+immediately. Apply changes saves them. Discard restores the original
+choices. Older firmware requires Apply to switch. PEQ fader drags stay
+local to the browser. Tested in simulation only.
 
 Changes are sent one at a time and checked by reading the same setting.
 Use the matching controller and press Apply changes. DRE, playback mode,
@@ -93,9 +96,8 @@ The blue line previews the filters before attenuation and other effects.
 
 Playback DSP
 
-Live preview works with v18 firmware. Start at low volume. Bass, AnalogX,
-Tube, crossfeed, surround and DSP attenuation update in RAM after a short
-pause. Effects can briefly restart. Choose Apply changes to save startup
+Live DSP preview works with v18 and later. Start at low volume. Bass, AnalogX,
+Tube, crossfeed, surround and DSP attenuation update in RAM as you edit. Effects can briefly restart. Choose Apply changes to save startup
 settings or Discard to restore the previous values. Read settings and
 Disconnect also undo previews. If you force-close the page, the preview
 may remain audible until the DAC loses power.
@@ -103,7 +105,7 @@ may remain audible until the DAC loses power.
 PEQ, headroom, volume, bypass and USB mode still use explicit controls.
 Save to slot stores a named snapshot separately from startup settings.
 
-Use the matching v18 controller. Start with low volume. Pause all audio
+Use the matching v19 controller. Start with low volume. Pause all audio
 before applying changes. UAC2 playback modes
 
 Bypass effects off       96 kHz   6 active PEQ bands and effects
