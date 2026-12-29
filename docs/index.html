@@ -252,7 +252,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 </div><div><div class="row" style="flex-wrap:wrap"><div><h2>Dynamic range enhancement</h2>
 <small>Experimental · PCM playback only</small></div>
 <div id="dre" class="filters" style="margin:0;min-width:220px" role="group" aria-label="DRE">
-<button value="0">Stock</button><button value="1">Off</button><button value="2">On</button></div></div>
+<button value="0">Stock</button><button value="1">DRE Off</button></div></div>
 <p class="hint" id="dreResult" aria-live="polite"></p>
 </div></div><details><summary>Capture &amp; output options</summary><div class="extra"><div><label class="row" for="capture">Capture offset <output id="captureVal">—</output></label><input id="capture" type="range" min="-30" max="0" step="1.5" disabled><p class="hint">Only affects profiles with audio input.</p></div>
 <div><label for="route">Output routing</label><select id="route" disabled><option value="0">Route 1</option><option value="1">Route 3</option></select>
@@ -304,7 +304,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fields={
  independent:[34,0,1,1],dacLevel:[34,-60,0,.5],
  play:[3,-60,0,1],capture:[2,-30,0,1.5],left:[22,-12,0,.5],right:[22,-12,0,.5],
- filter:[17,1,5,1],led:[24,0,1,1],route:[25,0,1,1],mode:[29,0,1,1],dre:[30,0,2,1],
+ filter:[17,1,5,1],led:[24,0,1,1],route:[25,0,1,1],mode:[29,0,1,1],dre:[30,0,1,1],
  bypass:[31,0,1,1],
  tube:[31,0,100,1],
  bass:[31,1,250,1],
@@ -535,7 +535,7 @@ let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},sim
 let demoSlots=[];
 let suggested=null,hasFx=false,loaded=0,rate=0,profileName="",peaks=[];
 let hasShelves=false,hasVolume=false,hasDre=false,dreStatus=0,dreMask=0;
-const dreNames=["Stock","Off","On"];
+const dreNames=["Stock","DRE Off"];
 function dreLabel(){
  if(demo)return "Demo only · both DACs simulated.";
  if(!device)return "Connect to check for DRE support.";
@@ -834,7 +834,7 @@ $("apply").onclick=()=>{
  if(keys.includes("skip")&&draftDirty&&!confirm("Switching playback modes will discard unsaved EQ edits. Continue?"))return;
  const nextOutput=separateOutputs()?outputs[edit.skip]:"TE-C";
  const reconnect=separateOutputs()?"Pause playback and unplug headphones. Windows may use a different volume for "+nextOutput+". Select it after USB reconnects, check its volume, then click Connect DAC.":(edit.skip<base.skip?"Set the Windows playback format for Headphones (TE-C) to 48 or 96 kHz first. Keeping a higher rate can stop audio. ":"")+"Pause playback. USB will reconnect. Click Connect DAC again after Windows detects it.";
- if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>k==="dre"?"DRE (experimental, both DACs)   "+dreNames[base[k]]+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["ddc","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
+ if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>k==="dre"?"DRE (experimental, both DACs)   "+(dreNames[base[k]]??"Legacy setting")+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["ddc","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
  run(async token=>{
   const save=!demo&&hasFx&&keys.some(k=>k==="dre"||volumeKey(k)||fxKeys.includes(k));
   for(const k of keys){
@@ -1107,7 +1107,8 @@ const PearlFirmware=(()=>{
   [0x9f7f26,{version:13,sha:"fc8efbe971de8c8a89f20fe85133ddbd23a1567eaa559e706b1c1bd6894ca6a8"}],
   [0x9f6d3b,{version:14,sha:"8135cf69f6e546f5c6900cdad6fbc5004ef0df94a360f98418fe93f88d681c0a"}],
   [0xa0caeb,{version:15,sha:"fb35167c0033929daad7fa21aa5ee1cf14de0bd638e3b84322b0a3cf3c4e2c74"}],
-  [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}]
+  [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}],
+  [0xa107c1,{version:17,sha:"af364720a1d50a44bd72b88c37636e10c6fd415991f09f3fbb8af35cee4cfc4c"}]
  ]);
  const sha256=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
  const hex=data=>Array.from(data,x=>x.toString(16).padStart(2,"0")).join("");

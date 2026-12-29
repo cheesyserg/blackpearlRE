@@ -366,15 +366,17 @@ because this writable state shares instruction SRAM with executable code.
 Pearl Control saves the requested DRE choice with the DSP settings. The LED polarity fix is retained.
 
 The [CS43131 data sheet](https://jp.cirrus.com/docs/ds/cs43131-datasheet.pdf)
-lists DRE_EN in Table 3-6 without a public bit assignment. The alternate
-pcm_finish sequence in Black Pearl and the related
-[CS43198 driver](https://hioneos.falcontechnix.com/drivers/) suggest
-0x0c0001 bit 0. Neither the function nor polarity has been confirmed on
-CS43131 hardware. Test with headphones disconnected and volume low.
+lists DRE_EN in Table 3-6 without a public bit assignment. The
+[corrected discfw patch](https://github.com/olegantonyan/discfw/commit/333540e2ce2d280fc535ac2b4568ca3a3bf56aa1)
+identifies 0x0c0001 as DRE_EN. DRE Off clears bit 0 on both DACs.
+Stock preserves the factory state or restores each saved bit.
+The analog effect remains unconfirmed on Black Pearl hardware.
+Test with headphones disconnected and volume low.
 
 Version query with DRE? at report offsets 12..15 returns DRE plus byte 1
 at 16..19. Report 75 command 30 SET requires that response tag at 12..15.
-Byte 4 selects Stock (0), Off (1) or On (2). GET returns the requested
+Byte 4 selects Stock (0) or DRE Off (1). SET ignores other values.
+Saved legacy On (2) loads as Stock. GET returns the requested
 choice, last result code and match mask at 4..6. Offsets include report ID.
 See dre.c for status values. Read settings reports the last initialization,
 not a live I2C transaction. A request can remain pending or fail.

@@ -119,12 +119,12 @@ async function tests(){
   assert(base.play===-12&&writes===0,"connect "+$("message").textContent);
   $("led").click();$("up").click();$("apply").click();await wait();
   assert(writes===2&&base.play===-11&&base.led===0&&!changes().length,"readback");
-  assert($("dre").children[2].disabled,"legacy firmware");
+  assert($("dre").children.length===2&&$("dre").children[1].disabled,"legacy firmware");
   store[12]=[48,46,53,...Array(9).fill(0),68,82,69,1];
   store[30]=[0];
   $("refresh").click();await wait();
-  $("dre").children[2].click();$("apply").click();await wait();
-  assert(writes===3&&base.dre===2&&$("dreResult").textContent.includes("DAC 2 matched"),"DRE "+$("dreResult").textContent);
+  $("dre").children[1].click();$("apply").click();await wait();
+  assert(writes===3&&base.dre===1&&$("dreResult").textContent.includes("DAC 2 matched"),"DRE "+$("dreResult").textContent);
   assert($("bypass").disabled,"old DSP firmware");
   store[12].push(...Array(24).fill(0),68,83,80,7);
   $("refresh").click();await wait();
@@ -136,8 +136,8 @@ async function tests(){
   assert(!$("saveEq").disabled&&draft[0].q===181,"legacy peak enabled");
   $("restoreEq").click();
   assert(!commits.length&&!profiles.length,"read settings or import wrote flash");
-  $("dre").children[1].click();$("apply").click();await wait();
-  assert(commits.length===1&&base.dre===1&&$("message").textContent.includes("choice saved"),"v7 DRE save");
+  $("dre").children[0].click();$("apply").click();await wait();
+  assert(commits.length===1&&base.dre===0&&$("message").textContent.includes("choice saved"),"v7 DRE save");
   const file=new File(["SR_44100:1,0,0,0,0\nSR_48000:1,0,0,0,0"],"test.vdc");
   await $("profile").onchange({target:{files:[file]}});await wait();
   assert(!$("ddc").disabled&&profiles.length===4,"VDC "+$("message").textContent);
@@ -256,5 +256,5 @@ async function updateBrowserTest(raw){
   document.title="PASS simulated USB20 update";
  }catch(error){document.title="FAIL "+error.message}
 }
-const encoded=fs.readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v16-shelves.bin")).toString("base64");
+const encoded=fs.readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v17-dre.bin")).toString("base64");
 fs.writeFileSync(path.join(__dirname,"updater-smoke.html"),src.replace("<script>","<script>"+simulatedStartup).replace("</script>","("+updateBrowserTest.toString()+")("+JSON.stringify(encoded)+");</script>"));

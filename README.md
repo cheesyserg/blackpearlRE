@@ -1,6 +1,6 @@
 # TRN Black Pearl firmware
 
-[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v16](https://github.com/cheesyserg/blackpearlRE/releases/tag/v16) · [Firmware internals](firmware/target/README.md)
+[Open Pearl Control](https://cheesyserg.github.io/blackpearlRE/) · [Download v17](https://github.com/cheesyserg/blackpearlRE/releases/tag/v17) · [Firmware internals](firmware/target/README.md)
 
 Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with two CS43131 converters. The firmware is based on Black Pearl 0.5 and runs the audio processing on the dongle. Once settings are saved, the browser can be closed.
 
@@ -8,7 +8,7 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 ## Updating firmware
 
-[Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). The installed v16 CPU image was verified by readback on one physical Black Pearl. Shelf response was tested in software. **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
+[Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). The v17 firmware and updater were tested in simulation. **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
 
 1. Pause playback, disconnect headphones, connect one Black Pearl directly to USB and close any other updater or control apps. Use desktop Chrome or Edge.
 2. Select **Get latest release** or **Open BIN**. Online downloads are compared against the GitHub Release SHA-256 digest. For local files, check the displayed digest against a trusted copy.
@@ -17,6 +17,10 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 5. Check the target and backup, then select **Install firmware** and confirm. Leave the page open, the computer awake and USB connected. A successful installation reads back the entire CPU region before requesting a reboot. Select **Connect DAC** when playback returns.
 
 Only the CPU region is written. The updater requires matching EXT data and leaves settings sectors outside the write range. Back up your preferences first. If a write fails, keep the device connected and use the original updater with a known-good image. A partially written image may prevent the button shortcut from working.
+
+## v17 DRE controls
+
+Choose **Stock** to retain factory behavior or **DRE Off** to clear the DRE enable bit on both DACs during PCM playback. The forced On option has been removed. Older saved On settings load as Stock. Factory PCM initialization is unchanged.
 
 ## v16 shelf EQ
 
@@ -42,7 +46,7 @@ Applying independent settings saves the mode and current level in the existing D
 
 **Import PEQ** opens a Squiglink or Equalizer APO text export in the EQ editor. Review it before saving. Disabled filters are skipped. The DAC stores whole Hz, Q and gain in steps of 1/256, and 0–18 dB of headroom. A preamp of −6.3 dB becomes 7 dB of headroom. Without a preamp the editor estimates headroom.
 
-Peak filters (PK) work on v15. Low and high shelves (LSQ and HSQ, exported as LSC and HSC) use adjustable Q and require shelf-capable firmware (v16) to save. The controller can preview and export them offline. Shelf boost is limited to +12 dB.
+Peak filters (PK) work on v15. Low and high shelves (LSQ and HSQ, exported as LSC and HSC) use adjustable Q and require shelf-capable firmware (v16 or later) to save. The controller can preview and export them offline. Shelf boost is limited to +12 dB.
 
 The EQ tab previews filters before headroom and effects. Adjust frequency, gain and Q in each column or import a VDC file. **Auto** estimates the required headroom. **Save PEQ** and **Import VDC** use the same saved profile for the current mode. Disable **Use preset** and apply before replacing it. After saving, enable **Use preset** and apply to hear the correction. **Export EQ** creates a local text file. **Revert EQ** restores the saved bands.
 
@@ -54,7 +58,7 @@ For a playback check, start at low volume. Play 24-bit PCM, pause through a few 
 
 ## Recovery and button diagnostics
 
-Connect with no buttons pressed for normal playback. To start recovery on v13 through v16, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
+Connect with no buttons pressed for normal playback. To start recovery on v13 through v17, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
 
 This shortcut runs after board and button initialization, before loading DSP settings. It requires working startup code and USB hardware. It cannot restore a damaged bootloader.
 
@@ -83,7 +87,7 @@ The controller communicates directly with the DAC. VDC conversion runs in the br
 
 DSP and Standard share a ten-band preset. DSP runs the first six active bands in file order. Extended has a separate five-band preset and starts flat. When importing a longer profile in Extended mode, choose the bands to keep. The controller accepts matching 44.1 and 48 kHz VDC banks with peaking filters. See [filter conversion, flash layout and HID protocol](firmware/target/VIPER.md).
 
-DRE is experimental. The firmware checks both chips on PCM startup. A successful readback confirms the register values only. To remove a saved override, select **Stock** and apply.
+DRE is experimental. Choose **Stock** for factory behavior or **DRE Off** to clear bit 0 of 0x0C0001 during PCM playback. Older saved On settings load as Stock. The firmware checks both chips on PCM startup. A successful readback confirms the register values only. To remove a saved override, select **Stock** and apply.
 
 ### Windows output selection
 
@@ -104,6 +108,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
+| `Black-Pearl-0.5-v17-dre.bin` | `53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad` |
 | `Black-Pearl-0.5-v16-shelves.bin` | `647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311` |
 | `Black-Pearl-0.5-v15-volume.bin` | `0232c24b1eb252873ce7b8b45845746b314c7c24ad20e5add5e13cbe0e42db53` |
 | `Black-Pearl-0.5-v14-audio.bin` | `8e37699076290673878167337d69522e4fd150dff2f4aa86c6577ea89a6ce183` |

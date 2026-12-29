@@ -1,11 +1,9 @@
-/* Experimental PCM DRE on the Black Pearl. The CS43131 data sheet does
-   not specify a DRE register. The bit assignment is inferred from related
-   CS43198 implementations and the alternate Black Pearl pcm_finish path.
-   A register match does not establish the analog effect. */
+/* Experimental CS43131 PCM DRE. The corrected discfw patch
+   identifies 0x0c0001 as DRE_EN. Readback verifies the register only. */
 #include "device.h"
 extern int dac_read(u32,u32,u8 *),dac_write(u32,u32,u32);
 extern void send_block(u32,u32,u32);
-enum { STOCK, DISABLED, ENABLED };
+enum { STOCK, DISABLED };
 enum { DEFAULTS, PENDING, MATCH, NO_ID, UNREADABLE, ROLLED_BACK, RESTORE_FAILED };
 enum { KEY=0x10010, CONTROL=0xc0001, PATCH=0xc0056 };
 #define PLAY GP(0x15468)
@@ -49,7 +47,7 @@ AT(dre_apply) void dre_after_pcm(void)
         if (!is_cs43131(dev)) { dre.status=NO_ID; return; }
         if (!access_control(dev,0,&old[i])) { dre.status=UNREADABLE; return; }
         if (!dre.saved) dre.before[i]=old[i]&1;
-        u32 bit=dre.choice ? dre.choice==ENABLED : dre.before[i];
+        u32 bit=dre.choice ? 0 : dre.before[i];
         next[i]=(old[i]&0xfe)|bit;
     }
     dre.saved=1;
@@ -79,7 +77,7 @@ AT(dre_report) void dre_report(u32 packet,u32 p,u32 direction)
 {
     if (direction==1) {
         u32 request=BYTE(p+4);
-        if (request>ENABLED || REG(p+12)!=0x01455244) return;
+        if (request>DISABLED || REG(p+12)!=0x01455244) return;
         dre.choice=request;
         dre.mask=0;
         dre.status=(request || dre.saved) ? PENDING : DEFAULTS;
@@ -103,6 +101,8 @@ AT(dre_report) void dre_report(u32 packet,u32 p,u32 direction)
 AT(dre_prefs) u32 dre_choice(void) { return dre.choice; }
 AT(dre_prefs) void dre_restore(u32 choice)
 {
+    /* Older profiles stored 2 for forced On. Keep the rest of the profile. */
+    if (choice!=DISABLED) choice=STOCK;
     dre.choice=choice;
     dre.status=choice?PENDING:DEFAULTS;
     dre.saved=dre.mask=0;

@@ -11,6 +11,7 @@ bad_patch=False
 def bus(m,pc,size,i):
     if pc!=address(i): return
     dev,reg,x=[m.reg_read(UC_RISCV_REG_A0+j) for j in range(3)]
+    assert reg!=0x0c0010, "unexpected access to superseded DRE address"
     chip=chips[dev]
     if reg in (ctrl,patch): assert chip[key]==0x99
     if i==0xf948:
@@ -56,17 +57,22 @@ def init(hz=48000,mode=0):
     return tuple(c[ctrl] for c in chips.values())
 
 assert init()==(0xa0,0x55) and not writes
-report(2,0)
+restore=next(int(line.split()[0],16) for line in (target/'firmware.map').read_text().splitlines()
+             if line.split()[-1:]==['dre_restore'])
+call(restore-0x48000000,2)  # Legacy saved On falls back to Stock.
+assert report()==(0,0,0) and init()==(0xa0,0x55) and not writes
+report(1,0)
 report(3)
+report(2)  # Removed forced-On request
 assert report()==(0,0,0)
-report(2)
-assert report()==(2,1,0) and not writes
+report(1)
+assert report()==(1,1,0) and not writes
 for hz in (44100,48000,88200,96000,176400,192000,352800,384000,705600,768000):
-    assert init(hz)==(0xa1,0x55) and writes==[(0x31,0xa1),(0x33,0x55)]
-    assert report()==(2,2,3)
+    assert init(hz)==(0xa0,0x54) and writes==[(0x31,0xa0),(0x33,0x54)]
+    assert report()==(1,2,3)
 for mode in (1,2):
     init(176400,mode)
-    assert not writes and report()==(2,1,0)
+    assert not writes and report()==(1,1,0)
 put(m,stream,1)
 put(m,stream+44,0)
 report(1)
@@ -76,20 +82,18 @@ report(0)
 assert init()==(0xa0,0x55) and report()==(0,0,3)
 init()
 assert not writes
-report(2)
+report(1)
 chips[0x33][0x10001]=0
 init()
-assert report()==(2,3,0) and not writes
+assert report()==(1,3,0) and not writes
 chips[0x33][0x10001]=0x13
 bad_patch=True
 init()
-assert report()==(2,4,0) and not writes
+assert report()==(1,4,0) and not writes
 bad_patch=False
-report(1)
-assert init()==(0xa0,0x54)
-report(2)
+chips[0x31][ctrl]=0xa1
 drop.append(0x33)
-assert init()==(0xa0,0x54) and report()==(2,5,1) and len(writes)==4
+assert init()==(0xa1,0x55) and report()==(1,5,1) and len(writes)==4
 drop.extend([0x33,0x31])
-assert init()==(0xa1,0x54) and report()==(2,6,1)
+assert init()==(0xa0,0x55) and report()==(1,6,1)
 print("PASS dual DAC simulation, 10 PCM rates, DSD deferral, stock, ID, readback and rollback")

@@ -24,12 +24,12 @@ leave USB connected and use the vendor updater to restore the DAC.
 
 The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
-string alone cannot distinguish builds. The v16 release has SHA-256
+string alone cannot distinguish builds. The v17 release has SHA-256
 
-647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311
+53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad
 
-DRE is experimental. Older firmware leaves it disabled. Start with
-headphones unplugged and volume low. Select On or Off, apply, play PCM,
+DRE is experimental. Saved On settings load as Stock in v17. Start with
+headphones unplugged and volume low. Select DRE Off, apply, play PCM,
 then click Read settings. Check both DAC results. A match verifies the
 candidate register value only. The analog effect is unconfirmed.
 Selections are retried on PCM starts. DSD mode defers changes.
@@ -67,7 +67,7 @@ has not been verified. Use the demo if the device is unavailable.
 Equalizer
 
 Import PEQ opens a Squiglink or Equalizer APO text file for review.
-Peak filters work on v15. Low and high shelves need v16 to save.
+Peak filters work on v15. Low and high shelves need v16 or later to save.
 Try Black-Pearl-v16-shelf-test.txt for a three-band preview.
 Export presets with shelves before downgrading. Earlier firmware ignores
 the entire preset if it contains a shelf.
@@ -79,7 +79,7 @@ The blue line previews the filters before attenuation and other effects.
 
 Playback DSP
 
-Use the matching v16 controller. Start with low volume. Pause all audio
+Use the matching v17 controller. Start with low volume. Pause all audio
 before applying changes. UAC2 playback modes
 
 Bypass effects off       96 kHz   6 active PEQ bands and effects

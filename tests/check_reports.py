@@ -165,8 +165,8 @@ console.log(JSON.stringify("PASS "+results.length+" app-to-firmware round trips"
 # change saves its requested mode before the USB disconnect.
 assert not writes or all(off in (0x3a000,0x3b000) for off in writes)
 writes.clear()
-saves,receipt,dre_read,dre_off,dre_on=js("""
-console.log(JSON.stringify([[6,10,12,14].map(v=>[...savePacket(v)]),[...savePacket()],[...encode("dre")],[...encode("dre",1)],[...encode("dre",2)]]))
+saves,receipt,dre_read,dre_off,dre_stock=js("""
+console.log(JSON.stringify([[6,10,12,14].map(v=>[...savePacket(v)]),[...savePacket()],[...encode("dre")],[...encode("dre",1)],[...encode("dre",0)]]))
 """)
 def value(data):
     return int.from_bytes(bytes(send(data)[7:9]),'little')
@@ -204,11 +204,11 @@ for i,(write,read) in enumerate(controls):
     if i not in (5,13):assert send(read)[7:9]==write[7:9],i
 send(saves[1])
 assert value(receipt)==10 and writes==[0x3c000]
-send(dre_on)
+send(dre_stock)
 send(saves[2])
 assert value(receipt)==12 and writes==[0x3c000,0x3d000]
 cold_start()
-assert send(dre_read)[3:6]==[2,1,0] and value(controls[18][1])==0
+assert send(dre_read)[3:6]==[0,0,0] and value(controls[18][1])==0
 assert m.mem_read(gp+0x15f64+82,2)==bytes([4,0])
 m.mem_write(0x4803d000,bytes(4))
 cold_start()
