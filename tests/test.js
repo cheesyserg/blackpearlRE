@@ -26,7 +26,7 @@ async function tests(){
   const eqLocked=()=>{
    const controls=document.querySelectorAll(".channels input,.channels select,.channels button");
    assert([...controls].every(el=>el.disabled),"locked EQ controls");
-   for(const id of ["saveEq","restoreEq","reset","sort","loadPeq","peqFile","loadProfile","profile","headroom","ddc"])
+   for(const id of ["saveEq","restoreEq","reset","sort","loadPeq","peqFile","headroom","peqOn"])
     assert($(id).disabled,"locked "+id);
    assert(!$("export").disabled,"export available");
    assert($("peak").textContent==="0 dB"&&[20,105,1000,20000].every(hz=>plot.response(hz)===0),"flat graph and probe");
@@ -64,6 +64,19 @@ async function tests(){
   assert(simulation.play===-19,"demo apply");
   $("dre").children[1].click();$("apply").click();await wait();
   assert(simulation.dre===1,"demo DRE off");
+  assert($("bankSlot").options.length===32&&$("equalizer").contains($("effects")),"DSP page");
+  $("bankName").value="Bright";change("tube",42);
+  $("bankSave").click();await wait();
+  assert(bankNames[0]==="Bright","save "+$("message").textContent);
+  window.prompt=()=>"32";$("bankCopy").click();await wait();
+  $("bankName").value="Second";$("bankRename").click();await wait();
+  assert(bankNames[31]==="Second"&&bankNames[0]==="Bright","copy and rename");
+  $("reset").click();change("tube",15);$("bankLoad").click();await wait();
+  assert(base.tube===42&&draft[0].type==="LSQ"&&base.play===-19&&base.dre===1,"recall "+$("message").textContent);
+  const imported={...unpackPreset(demoBank[31]),name:"Imported"};
+  const json=new File([JSON.stringify(imported)],"preset.json");
+  await $("bankFile").onchange({target:{files:[json]}});await wait();
+  assert(bankNames[31]==="Imported","JSON import");
   $("demo").click();
   assert(!demo&&$("apply").disabled,"closed");
   for(const k of Object.keys(fields)){
@@ -76,6 +89,7 @@ async function tests(){
   assert(encode("play",-3)[4]===253&&encode("right",-1.5)[5]===254&&encode("right",-1.5)[6]===128,"byte order");
   const dev=new EventTarget();
   let writes=0,fx=[0,0,100,0,100,0,0,60,100,70,16,1,100,6,0,0,0,0,0],profiles=[];
+  const library=Array.from({length:32},()=>new Uint8Array(192));
   let slots=[],commits=[],levels=[0,100];
   const store={2:[0,250],3:[0,244],17:[2],24:[1],25:[1],29:[0],12:[48,46,53]};
   Object.assign(dev,{collections:[{outputReports:[{reportId:75}]}],async open(){dev.opened=true},async close(){dev.opened=false},
@@ -86,6 +100,15 @@ async function tests(){
     if(msg[0]===1){levels[msg[4]]=msg[3];return}
     msg[3]=levels[msg[4]];
     new DataView(msg.buffer).setUint32(51,volumeTag,true);
+   }else if(msg[1]===32&&msg[4]>=128){
+    const v=new DataView(msg.buffer),a=library[msg[4]-128],j=msg[5];
+    assert(v.getUint32(39,true)===bankTag&&j<=6,"bank protocol");
+    if(msg[0]===1){
+     if(j===6)assert(v.getUint32(7,true)===bankHash(a),"bank digest");
+     else a.set(msg.slice(7,39),32*j);
+     return;
+    }
+    msg.set(a.slice(32*j,32*j+32),7);v.setUint32(43,bankTag,true);
    }else if(msg[1]===31||msg[1]===32){
     const i=msg[4];
     if(msg[0]===1){
@@ -128,7 +151,7 @@ async function tests(){
   assert($("bypass").disabled,"old DSP firmware");
   store[12].push(...Array(24).fill(0),68,83,80,7);
   $("refresh").click();await wait();
-  assert($("extended").disabled&&$("ratePolicy").textContent.includes("6 bands")&&!$("bypass").disabled&&$("ddc").disabled,"DSP negotiation");
+  assert($("extended").disabled&&$("ratePolicy").textContent.includes("6 bands")&&!$("bypass").disabled&&$("peqOn").disabled,"DSP negotiation");
   await $("peqFile").onchange({target:{files:[eqFile]}});
   assert($("saveEq").disabled&&$("editorHint").textContent.includes("v16"),"v15 shelf guard");
   const select=$("bands").querySelector("select");
@@ -138,11 +161,10 @@ async function tests(){
   assert(!commits.length&&!profiles.length,"read settings or import wrote flash");
   $("dre").children[0].click();$("apply").click();await wait();
   assert(commits.length===1&&base.dre===0&&$("message").textContent.includes("choice saved"),"v7 DRE save");
-  const file=new File(["SR_44100:1,0,0,0,0\nSR_48000:1,0,0,0,0"],"test.vdc");
-  await $("profile").onchange({target:{files:[file]}});await wait();
-  assert(!$("ddc").disabled&&profiles.length===4,"VDC "+$("message").textContent);
-  $("ddc").click();change("tube",2);$("apply").click();await wait();
-  assert(fx[5]===1&&fx[1]===2&&base.ddc===1,"DDC + tube");
+  $("reset").click();$("saveEq").click();await wait();
+  assert(!$("peqOn").disabled&&profiles.length===4,"PEQ "+$("message").textContent);
+  $("peqOn").click();change("tube",2);$("apply").click();await wait();
+  assert(fx[5]===1&&fx[1]===2&&base.peqOn===1,"PEQ + tube");
   for(const [k,v] of Object.entries({bassMode:1,bass:125,analog:3,delay:1950,bassHz:90,side:0,crossHz:65,crossTime:21,tubeMix:65,headroom:8})){
     $(k).value=v;$(k).dispatchEvent(new Event("input"));
   }
@@ -152,34 +174,35 @@ async function tests(){
   dev.productName="Black Pearl DSP";
   $("skip").click();
   assert($("ratePolicy").textContent.includes("Black Pearl Standard"),"new output preview");
-  assert($("tube").disabled&&$("analog").disabled&&$("bass").disabled&&!$("ddc").disabled&&!$("dre").children[0].disabled,"selective bypass");
+  assert($("tube").disabled&&$("analog").disabled&&$("bass").disabled&&!$("peqOn").disabled&&!$("dre").children[0].disabled,"selective bypass");
   $("apply").click();await wait();
   assert(!device&&fx[18]===1&&$("message").textContent.includes("Black Pearl Standard"),"USB mode handoff");
   dev.productName="Black Pearl Standard";
   $("connect").click();await wait();
-  assert(profileName==="test.vdc"&&$("profileInfo").textContent.includes("DDC on"),"DDC reconnect");
-  assert(base.skip===1&&base.ddc===1&&$("ratePolicy").textContent.includes("192")&&!$("extended").disabled,"rate selection");
+  assert(profileName==="Custom PEQ"&&$("profileInfo").textContent.includes("PEQ on"),"PEQ reconnect");
+  assert(base.skip===1&&base.peqOn===1&&$("ratePolicy").textContent.includes("192")&&!$("extended").disabled,"rate selection");
   $("extended").click();$("apply").click();await wait();
   assert(!device&&fx[18]===2&&$("message").textContent.includes("Black Pearl Extended"),"extended rate handoff");
   dev.productName="Black Pearl Extended";
   $("connect").click();await wait();
   assert($("extended").checked&&$("skip").checked&&$("ratePolicy").textContent.includes("384 kHz · 5 bands"),"extended readback");
-  assert(!loaded&&!base.ddc&&$("profileInfo").textContent.includes("Extended PEQ"),"extended starts empty");
-  const content=[44100,48000].map(fs=>"SR_"+fs+":"+Array.from({length:10},(_,j)=>nativeRow({hz:200+j*100,q:256,gain:256},fs).map(v=>v/2**28)).flat()).join("\n");
+  assert(!loaded&&!base.peqOn&&$("profileInfo").textContent.includes("Extended PEQ"),"extended starts empty");
+  const content=Array.from({length:10},(_,j)=>"Filter: ON PK Fc "+(200+j*100)+" Hz Gain 1 dB Q 1").join("\n");
   window.prompt=()=>"2,4,6,8,10";
-  const extendedFile=new File([content],"high.vdc");
-  await $("profile").onchange({target:{files:[extendedFile]}});await wait();
+  const extendedFile=new File([content],"high.txt");
+  await $("peqFile").onchange({target:{files:[extendedFile]}});
+  $("saveEq").click();await wait();
   assert(peaks.length===5&&peaks[0].hz===300&&peaks[4].hz===1100,"extended import "+$("message").textContent);
   $("extended").click();
   if(edit.skip<base.skip)assert($("ratePolicy").textContent.includes("Black Pearl Standard")&&!$("winAudio").hidden,"Windows format warning");
   $("apply").click();await wait();$("connect").click();await wait();
-  assert(profileName==="test.vdc"&&base.ddc===1,"preserved standard");
+  assert(profileName==="Custom PEQ"&&base.peqOn===1,"preserved standard");
   $("extended").click();
   if(edit.skip<base.skip)assert($("ratePolicy").textContent.includes("Black Pearl Standard")&&!$("winAudio").hidden,"Windows format warning");
   $("apply").click();await wait();$("connect").click();await wait();
-  assert(profileName==="high.vdc"&&peaks.length===5,"preserved extended");
+  assert(profileName==="Custom PEQ"&&peaks.length===5,"preserved extended");
   $("bypass").click();$("apply").click();await wait();
-  assert(base.bypass===1&&$("tube").disabled&&$("ddc").disabled,"bypass");
+  assert(base.bypass===1&&$("tube").disabled&&$("peqOn").disabled,"bypass");
   eqLocked();
   store[12].push(0,0,0,0,86,79,76,1);
   store[12].splice(20,4,80,69,81,1);
@@ -191,6 +214,24 @@ async function tests(){
   assert(levels[0]===1&&$("play").disabled&&!$("dacLevel").disabled,"volume handshake");
   $("down").click();$("apply").click();await wait();
   assert(levels[1]===101&&base.dacLevel===-50.5,"hardware level verification");
+  assert($("bankSave").disabled,"v17 preset guard");
+  store[12].push(0,0,0,0,66,80,56,1);
+  $("refresh").click();await wait();
+  assert(hasBank&&!$("bankSave").disabled,"v18 capability");
+  $("bankSlot").value="31";selectSlot();
+  $("bankName").value="🎧".repeat(16);
+  $("bankSave").click();await wait();
+  assert(unpackPreset(library[31]).fx.skip===2,"hardware save");
+  $("connect").click();$("connect").click();await wait();
+  assert($("bankName").value==="🎧".repeat(16),"name on reconnect");
+  const click=HTMLAnchorElement.prototype.click;
+  let download;
+  HTMLAnchorElement.prototype.click=function(){download=this.href};
+  $("bankExport").click();await wait();
+  HTMLAnchorElement.prototype.click=click;
+  assert((await (await fetch(download)).json()).bands.length===5,"export JSON");
+  $("bankLoad").click();await wait();
+  assert(base.bypass===1&&base.dacLevel===-50.5&&peaks.length===5&&$("message").textContent.includes("Recalled"),"HID recall "+$("message").textContent);
   $("connect").click();assert(!device,"close");
   document.title="PASS demo + HID simulation + codec. Native WebHID "+hid;
  }catch(e){document.title="FAIL "+e.message}

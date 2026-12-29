@@ -52,7 +52,7 @@ test-dsp: standalone
 	python3 target/effects_test.py
 	python3 target/rate_test.py
 	python3 ../tests/check_reports.py
-	node ../tests/ddc_response.js
+	node ../tests/presets.js
 
 # Optional differential tests require a local copy of Black Pearl 0.5.
 test-reference: standalone stock.bin

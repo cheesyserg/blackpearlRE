@@ -31,7 +31,7 @@ SECTIONS {
     .default_bands 0x480015b0 : { *(.default_bands) *(.shutdown_pair_body) } > FLASH
     .dac_clock 0x48001640 : { *(.dac_clock) *(.codec_helpers) *(.address_stage) *(.packet) } > FLASH
     .pcm_format 0x480019c0 : { *(.pcm_format) *(.profile_select) *(.format_data) *(.dre_apply) *(.rate_check) *(.vol_refresh) *(.vol_read) } > FLASH
-    .dsd_format 0x48001e98 : { *(.dsd_format) } > FLASH
+    .dsd_format 0x48001e98 : { *(.dsd_format) *(.settings_allowed) } > FLASH
     .output_mode 0x48001f74 : { *(.output_mode) *(.prepare_body) *(.power_sequence) } > FLASH
     .pcm_a 0x480021ac : { *(.pcm_a) } > FLASH
     .pcm_b 0x480021d4 : { *(.pcm_b) } > FLASH
@@ -76,7 +76,7 @@ SECTIONS {
     .irq_frames 0x480035e4 : { *(.irq_frames) } > FLASH
     .pin_enable 0x4800412c : { *(.pin_enable) } > FLASH
     .pwm_pin 0x48004150 : { *(.pwm_pin) *(.fx_tone) } > FLASH
-    .rgb_write 0x48004250 : { *(.rgb_write) *(.settings_allowed) } > FLASH
+    .rgb_write 0x48004250 : { *(.rgb_write) *(.bank_save) } > FLASH
     .pwm7 0x480042e4 : { *(.pwm7) } > FLASH
     .input_enable 0x48004300 : { *(.input_enable) } > FLASH
     .default_controls 0x48004360 : { *(.default_controls) *(.recovery_name) } > FLASH
@@ -191,7 +191,7 @@ SECTIONS {
     .biquad 0x48008f00 : { *(.biquad) *(.dre_prefs) *(.fx_limits) } > FLASH
     .level_value 0x48008fb4 : { *(.level_value) *(.convert_body) *(.calibration) *(.trim_code) *(.v_lag) } > FLASH
     .select_clock 0x48009358 : { *(.select_clock) } > FLASH
-    .configure_tx 0x4800939c : { *(.configure_tx) *(.adc_setup_impl) *(.serial_divider_impl) *(.port_setup) } > FLASH
+    .configure_tx 0x4800939c : { *(.configure_tx) *(.adc_setup_impl) *(.serial_divider_impl) *(.bank_report) } > FLASH
     .configure_rx 0x480096d0 : { *(.configure_rx) *(.widen_body) } > FLASH
     .write_divider 0x48009814 : { *(.write_divider) } > FLASH
     .port_format 0x48009840 : { *(.port_format) } > FLASH
@@ -219,7 +219,7 @@ SECTIONS {
     .cosine 0x4800a9d0 : { *(.cosine) *(.trig_body) } > FLASH
     .no_math_hook 0x4800aa7c : { *(.no_math_hook) } > FLASH
     .sine 0x4800aa80 : { *(.sine) *(.domain_error_body) } > FLASH
-    .reduce_angle 0x4800ab30 : { *(.reduce_angle) } > FLASH
+    .reduce_angle 0x4800ab30 : { *(.reduce_angle) *(.port_setup) } > FLASH
     .cos_kernel 0x4800b000 : { *(.cos_kernel) *(.settings_boot) } > FLASH
     .reduce_large 0x4800b2c8 : { *(.reduce_large) *(.power_body) } > FLASH
     .sin_kernel 0x4800bc38 : { *(.sin_kernel) *(.fx_path) *(.vol_mute) } > FLASH
@@ -228,11 +228,11 @@ SECTIONS {
     .scale_power 0x4800bf08 : { *(.scale_power) *(.range_aux) } > FLASH
     .subtract_double 0x4800c048 : { *(.subtract_double) } > FLASH
     .add_double 0x4800c04e : { *(.add_double) *(.greater_impl) *(.pair_shifts) *(.subtract_impl) } > FLASH
-    .multiply_double 0x4800c280 : { *(.multiply_double) *(.wide_product) *(.fx_space) } > FLASH
+    .multiply_double 0x4800c280 : { *(.multiply_double) *(.fx_space) *(.bank_latest) } > FLASH
     .divide_double 0x4800c51c : { *(.divide_double) *(.settings_write) *(.pack_number) *(.normalize) *(.jam) *(.fx_upload) } > FLASH
     .widen_float 0x4800c920 : { *(.widen_float) } > FLASH
     .double_to_int 0x4800c97e : { *(.double_to_int) } > FLASH
-    .double_to_count 0x4800c9e4 : { *(.double_to_count) } > FLASH
+    .double_to_count 0x4800c9e4 : { *(.double_to_count) *(.wide_product) } > FLASH
     .int_to_double 0x4800ca4c : { *(.int_to_double) } > FLASH
     .count_to_double 0x4800cac4 : { *(.count_to_double) *(.uint_body) } > FLASH
     .greater_double 0x4800cb1c : { *(.greater_double) } > FLASH
@@ -251,7 +251,7 @@ SECTIONS {
     .early_board 0x4d0 : AT(ram_load+0x4d0) { *(.early_board) } > CODE
     .bus_divider 0x530 : AT(ram_load+0x530) { *(.bus_divider) } > CODE
     .ext_records 0x57c : AT(ram_load+0x57c) { *(.ext_records) } > CODE
-    .configure_play 0x5ec : AT(ram_load+0x5ec) { *(.configure_play) } > CODE
+    .configure_play 0x5ec : AT(ram_load+0x5ec) { *(.configure_play) *(.bank_read) } > CODE
     .request_reset 0x654 : AT(ram_load+0x654) { *(.request_reset) } > CODE
     .init_input 0x674 : AT(ram_load+0x674) { *(.init_input) } > CODE
     .input_alt 0x690 : AT(ram_load+0x690) { *(.input_alt) } > CODE
@@ -337,9 +337,9 @@ SECTIONS {
     .sleep_gates 0x43a8 : AT(ram_load+0x43a8) { *(.sleep_gates) } > CODE
     .eq_enable 0x43c0 : AT(ram_load+0x43c0) { *(.eq_enable) } > CODE
     .eq_upload 0x43d8 : AT(ram_load+0x43d8) { *(.eq_upload) *(.recovery_run) } > CODE
-    .eq_defaults 0x4468 : AT(ram_load+0x4468) { *(.eq_defaults) *(.eq_upload_impl) } > CODE
+    .eq_defaults 0x4468 : AT(ram_load+0x4468) { *(.eq_defaults) *(.eq_upload_impl) *(.bank_get) *(.fx_finish) } > CODE
     .init_multiplier 0x4574 : AT(ram_load+0x4574) { *(.init_multiplier) } > CODE
-    .dispatch_event 0x45cc : AT(ram_load+0x45cc) { *(.dispatch_event) *(.profile_change) *(.rate_policy) *(.fx_finish) } > CODE
+    .dispatch_event 0x45cc : AT(ram_load+0x45cc) { *(.dispatch_event) *(.profile_change) *(.rate_policy) *(.bank_commit) } > CODE
     .read_chunk 0x46f8 : AT(ram_load+0x46f8) { *(.read_chunk) } > CODE
     .event_defaults 0x477c : AT(ram_load+0x477c) { *(.event_defaults) } > CODE
     .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.flash_begin) *(.flash_end) *(.save_record) } > CODE
@@ -469,7 +469,7 @@ SECTIONS {
     .leave_sleep 0x900c : AT(ram_load+0x900c) { *(.leave_sleep) } > CODE
     .clear_divider 0x9068 : AT(ram_load+0x9068) { *(.clear_divider) } > CODE
     .apply_levels 0x9078 : AT(ram_load+0x9078) { *(.apply_levels) } > CODE
-    .mono_filter 0x909c : AT(ram_load+0x909c) { *(.mono_filter) *(.start_timer_body) } > CODE
+    .mono_filter 0x909c : AT(ram_load+0x909c) { *(.mono_filter) *(.start_timer_body) *(.bank_put) *(.bank_state) } > CODE
     .stereo_filter 0x9150 : AT(ram_load+0x9150) { *(.stereo_filter) *(.data_dispatch) } > CODE
     .port_a_irq 0x927c : AT(ram_load+0x927c) { *(.port_a_irq) } > CODE
     .port_b_irq 0x92b8 : AT(ram_load+0x92b8) { *(.port_b_irq) } > CODE

@@ -6,6 +6,25 @@ Unofficial firmware and a WebHID controller for the TRN Black Pearl USB DAC with
 
 **Hardware compatibility** — This build targets the Black Pearl 0.5 hardware studied here. A matching USB ID alone does not establish compatibility. Keep a working recovery method and a copy of your original firmware before flashing. A full reflash can erase saved settings.
 
+## v18 DSP presets
+
+Open [the v18 controller](docs/index.html) locally in Edge or Chrome. **Try demo** uses temporary slots. Device storage requires [the v18 BIN](docs/firmware/Black-Pearl-0.5-v18-presets.bin). This branch has been tested in simulation only. The published site and latest release may still be older.
+
+Choose one of 32 slots on the DSP page. Enter up to 16 characters, pause
+playback and click Save to slot. This stores the PEQ editor, headroom,
+effects, bypass switches and playback mode. Edited bands enable PEQ on
+recall. Saving leaves playback unchanged. Volume and DRE stay independent.
+
+Unplug headphones before Recall. If the mode changes, reconnect, check
+volume and click Recall again. Recall replaces the working PEQ and DSP
+settings. The named slot stays intact until you save over it.
+
+Edit the name and choose Rename, or use Copy to duplicate a slot.
+Export saves a slot to JSON. Import writes a validated JSON preset to
+the selected slot. Normal updates and Clean install keep all 32 slots.
+Export important presets before a full reflash. Hardware storage still
+needs testing.
+
 ## Updating firmware
 
 [Download the latest release](https://github.com/cheesyserg/blackpearlRE/releases/latest) or open the **Firmware** tab in [Pearl Control](https://cheesyserg.github.io/blackpearlRE/). The v17 firmware and updater were tested in simulation. **The browser flasher is experimental and has only completed simulated transfers.** Keep a known-good BIN and the vendor Windows updater available.
@@ -20,9 +39,9 @@ A normal installation writes only the CPU region. The updater requires matching 
 
 ## Clean install
 
-Leave **Clean install** unchecked to keep saved settings. To start fresh, export both presets before entering update mode. Select **Clean install** in the Firmware tab, check the backup and headphones box and confirm the erase warning. You can reinstall the same version this way. Keep headphones unplugged until you check the volume after reboot.
+Leave **Clean install** unchecked to keep saved settings. To start fresh, export both working PEQ profiles before entering update mode. Select **Clean install** in the Firmware tab, check the backup and headphones box and confirm the erase warning. You can reinstall the same version this way. Keep headphones unplugged until you check the volume after reboot.
 
-Clean install requires recognized installed and target CPU images and a matching Black Pearl 0.5 EXT record. After the new CPU passes full readback, the controller clears the stock EQ, volume and board records, both custom presets and both copies of the DSP settings. It preserves other bytes, skips blank records and verifies the settings before reboot. An interruption can leave settings partially cleared. This workflow has been tested in simulation only.
+Clean install requires recognized installed and target CPU images and a matching Black Pearl 0.5 EXT record. After the new CPU passes full readback, the controller clears the stock EQ, volume and board records, both working PEQ profiles and both copies of the DSP settings. It preserves other bytes, skips blank records and verifies the settings before reboot. An interruption can leave settings partially cleared. This workflow has been tested in simulation only.
 
 The firmware initializes its own defaults at startup. Simulated stock 0.5 and v17 boots enabled the LED and selected filter 1, Route 3, flat EQ and a 0 dB playback offset. The defaults can differ from the records shipped in the BIN.
 
@@ -58,7 +77,7 @@ Applying independent settings saves the mode and current level in the existing D
 
 Peak filters (PK) work on v15. Low and high shelves (LSQ and HSQ, exported as LSC and HSC) use adjustable Q and require shelf-capable firmware (v16 or later) to save. The controller can preview and export them offline. Shelf boost is limited to +12 dB.
 
-The EQ tab previews filters before headroom and effects. Adjust frequency, gain and Q in each column or import a VDC file. **Auto** estimates the required headroom. **Save PEQ** and **Import VDC** use the same saved profile for the current mode. Disable **Use preset** and apply before replacing it. After saving, enable **Use preset** and apply to hear the correction. **Export EQ** creates a local text file. **Revert EQ** restores the saved bands.
+The DSP page previews filters before headroom and effects. **Auto** estimates headroom. To replace just the working PEQ, disable **Use PEQ** and apply, select **Save PEQ**, then enable **Use PEQ** and apply. **Revert EQ** restores the saved bands. **Export EQ** downloads the editor bands as text.
 
 ## v14 audio fixes
 
@@ -68,7 +87,7 @@ For a playback check, start at low volume. Play 24-bit PCM, pause through a few 
 
 ## Recovery and button diagnostics
 
-Connect with no buttons pressed for normal playback. To start recovery on v13 through v17, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
+Connect with no buttons pressed for normal playback. To start recovery on v13 through v18, hold **Play/Pause and Volume Up together** while connecting the DAC to a PC. Release both buttons after connecting. Windows should list **Black Pearl Recovery** as a USB HID device without a playback endpoint. Use the vendor updater to install the firmware. To exit without flashing, disconnect and reconnect without pressing either button.
 
 This shortcut runs after board and button initialization, before loading DSP settings. It requires working startup code and USB hardware. It cannot restore a damaged bootloader.
 
@@ -83,7 +102,7 @@ Open [Pearl Control](https://cheesyserg.github.io/blackpearlRE/) in desktop Chro
 3. Adjust playback level, channel trim, PCM filter, LED or DSP settings. Select **Apply changes** and keep the DAC connected until verification finishes.
 4. After changing playback modes, select the new output in Windows and check its volume before putting on headphones. Reconnect in Pearl Control to read the new mode.
 
-The controller communicates directly with the DAC. VDC conversion runs in the browser. The page has no analytics, remote scripts or upload service. The online update check contacts GitHub on request. Selected local BINs and audio profiles stay on your computer.
+The controller communicates directly with the DAC. The page has no analytics, remote scripts or upload service. The online update check contacts GitHub on request. Selected local BINs and audio profiles stay on your computer.
 
 ## Playback modes
 
@@ -95,7 +114,7 @@ The controller communicates directly with the DAC. VDC conversion runs in the br
 
 **DSP** supports Natural Bass, Subwoofer, AnalogX, tube simulation, headphone crossfeed and differential surround. **Pure bypass** skips software processing while retaining the selected USB identity, playback limits, DAC volume and DRE selection. UAC1 playback is limited to 96 kHz.
 
-DSP and Standard share a ten-band preset. DSP runs the first six active bands in file order. Extended has a separate five-band preset and starts flat. When importing a longer profile in Extended mode, choose the bands to keep. The controller accepts matching 44.1 and 48 kHz VDC banks with peaking filters. See [filter conversion, flash layout and HID protocol](firmware/target/VIPER.md).
+DSP and Standard share a ten-band preset. DSP runs the first six active bands in file order. Extended has a separate five-band preset and starts flat. When importing a longer profile in Extended mode, choose the bands to keep. See [filter conversion, flash layout and HID protocol](firmware/target/VIPER.md).
 
 DRE is experimental. Choose **Stock** for factory behavior or **DRE Off** to clear bit 0 of 0x0C0001 during PCM playback. Older saved On settings load as Stock. The firmware checks both chips on PCM startup. A successful readback confirms the register values only. To remove a saved override, select **Stock** and apply.
 
@@ -118,6 +137,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
+| `Black-Pearl-0.5-v18-presets.bin` | `353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222` |
 | `Black-Pearl-0.5-v17-dre.bin` | `53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad` |
 | `Black-Pearl-0.5-v16-shelves.bin` | `647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311` |
 | `Black-Pearl-0.5-v15-volume.bin` | `0232c24b1eb252873ce7b8b45845746b314c7c24ad20e5add5e13cbe0e42db53` |
@@ -134,7 +154,7 @@ make -C firmware check
 make -C firmware test-dsp
 bash tests/compare-viper.sh
 node tests/peq.js
-node tests/ddc_response.js
+node tests/presets.js
 node tests/updater.js
 ```
 
@@ -149,7 +169,7 @@ For optional differential tests, supply your own unmodified Black Pearl 0.5 imag
 ## Source and attribution
 
 - [Firmware](firmware/target/) contains the RV32 application, startup and interrupt assembly, drivers, DSP, linker script and verification tools. [Image inventory](firmware/target/COVERAGE.md) maps the original layout.
-- [Pearl Control](docs/index.html) is the same self-contained page served by GitHub Pages. [Controller files](controller/) include the Windows launcher and a flat test profile.
+- [Pearl Control](docs/index.html) is the same self-contained page served by GitHub Pages. [Controller files](controller/) include the Windows launcher and a shelf test profile.
 - [ViPERFX_RE](https://github.com/AndroidAudioMods/ViPERFX_RE/tree/eb65772bb01ef9040f8be034bd9315460f31394c/src/viper) provided the reference algorithms for the embedded effects. See [third-party notices](NOTICE.md).
 
 This is an independent project. TRN and Cirrus Logic do not maintain this repository.

@@ -34,9 +34,9 @@ selected file. It leaves saved settings on the DAC unchanged.
 
 The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
-string alone cannot distinguish builds. The v17 release has SHA-256
+string alone cannot distinguish builds. The v18 build has SHA-256
 
-53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad
+353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222
 
 DRE is experimental. Saved On settings load as Stock in v17. Start with
 headphones unplugged and volume low. Select DRE Off, apply, play PCM,
@@ -83,13 +83,13 @@ Export presets with shelves before downgrading. Earlier firmware ignores
 the entire preset if it contains a shelf.
 Set Q directly on each shelf. Maximum shelf boost is +12 dB.
 Use the faders or numeric inputs to edit a preset. Auto estimates headroom.
-Save PEQ and Import VDC share one preset slot per bank. Turn Use preset
+Save PEQ writes the working profile for this mode. Turn Use PEQ
 off and apply before replacing a preset. Turn it on and apply to listen.
 The blue line previews the filters before attenuation and other effects.
 
 Playback DSP
 
-Use the matching v17 controller. Start with low volume. Pause all audio
+Use the matching v18 controller. Start with low volume. Pause all audio
 before applying changes. UAC2 playback modes
 
 Bypass effects off       96 kHz   6 active PEQ bands and effects
@@ -104,7 +104,7 @@ its own five-band slot in flash. Switching between them reads the saved
 profile without rewriting it. Extended starts flat until you import and
 enable a profile in that mode. If the file contains more than five active
 bands, choose which ones to keep. Power-up restores the last saved playback
-mode and its matching preset. See Translated PEQ bands for details.
+mode and its matching preset. See Saved PEQ bands for details.
 Changing modes reconnects USB. Pause playback before applying.
 UAC1 advertises at most 96 kHz in both modes. Switching modes briefly
 disconnects USB. Leave the cable connected, then use Connect DAC to
@@ -115,19 +115,22 @@ Use 9 dB DSP attenuation as a starting point before enabling bass.
 Natural Bass has an adjustable cutoff. Subwoofer uses fixed filters.
 Bass fades in over a second. AnalogX mutes for a quarter second on reset.
 
-Pause playback and lower volume. Choose Import VDC. Use a
-text .vdc with matching SR_44100 and SR_48000 banks and up to ten
-peaking filters. Review the translation and confirm. Allow enough
-Saved headroom for boosts. Enable Use preset and apply. Turning it off restores
-the original preset in Standard or Effects and flat playback in Extended. To replace an import, turn Use preset off and apply first.
-The DAC saves translated settings, filename (56 UTF-8 bytes maximum)
-and selection. Reconnect and read settings to confirm. The DAC never
-receives the source file. A firmware reflash may clear the record.
+DSP presets
 
-Use Flat.vdc to test transfer. Fixed Q can change treble response across
-rates. Test low rates first. 384 kHz with many active bands may still
-overrun. Stop playback if audio crackles or changes pitch. Pure bypass
-skips all software correction and can be louder.
+Choose one of 32 slots on the DSP page. Enter up to 16 characters, pause
+playback and click Save to slot. This stores the PEQ editor, headroom,
+effects, bypass switches and playback mode. Edited bands enable PEQ on
+recall. Saving leaves playback unchanged. Volume and DRE stay independent.
+
+Unplug headphones before Recall. If the mode changes, reconnect, check
+volume and click Recall again. Recall replaces the working PEQ and DSP
+settings. The named slot stays intact until you save over it.
+
+Edit the name and choose Rename, or use Copy to duplicate a slot.
+Export saves a slot to JSON. Import writes a validated JSON preset to
+the selected slot. Normal updates and Clean install keep all 32 slots.
+Export important presets before a full reflash. Hardware storage still
+needs testing.
 
 Windows playback devices
 

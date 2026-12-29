@@ -146,15 +146,21 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 #cleanChoice,#fwConsent{justify-content:flex-start;margin-top:14px}
 #fwLog{background:var(--paper);padding:12px}
 @media(max-height:510px) and (min-width:761px){aside{overflow:auto}nav button{height:55px}}
+#bank{padding:16px clamp(12px,2.5vw,36px);border-bottom:1px solid var(--line);background:white}
+#bank h1{font-size:20px;margin:0}
+#bank .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bank select,#bank input{font:inherit;border:1px solid var(--line);border-radius:7px;padding:8px;background:white;color:inherit;width:190px;max-width:100%}
+#bank .hint{margin:8px 0 0}
+#bank a{margin-left:auto;color:var(--blue)}
+#effects{scroll-margin-top:80px}
 </style>
 </head>
 <body>
 <aside>
 <div class="logo" title="Pearl Control"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle cx="18" cy="18" r="10"/><circle cx="18" cy="18" r="5" fill="currentColor"/></svg></div>
 <nav aria-label="Workspace">
-<button data-page="equalizer" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 3v8m0 4v6M12 3v2m0 4v12M20 3v11m0 4v3"/><circle cx="4" cy="13" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="20" cy="16" r="2"/></svg>EQ</button>
+<button data-page="equalizer" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 3v8m0 4v6M12 3v2m0 4v12M20 3v11m0 4v3"/><circle cx="4" cy="13" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="20" cy="16" r="2"/></svg>DSP</button>
 <button data-page="output"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>Volume</button>
-<button data-page="effects"><svg viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-13 3 5h3"/></svg>Effects</button>
 <button data-page="hardware"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>Device</button>
 <button data-page="firmware"><svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Firmware</button>
 </nav>
@@ -164,6 +170,16 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <header><div class="brand">Pearl Control</div><span class="model">TRN Black Pearl</span><span id="version">USB DAC</span><div class="actions">
 <button id="demo">Try demo</button><button class="primary" id="connect">Connect DAC</button></div></header>
 <section id="equalizer" class="page">
+<div id="bank">
+<div class="bar"><h1>DSP presets</h1><a href="#effects">Jump to effects ↓</a></div>
+<div class="bar" style="margin-top:12px">
+<select id="bankSlot" aria-label="DAC preset slot"></select>
+<input id="bankName" placeholder="Name · 16 characters" aria-label="Preset name" maxlength="32">
+<button id="bankSave" class="primary">Save to slot</button><button id="bankLoad">Recall</button>
+<button id="bankRename">Rename</button><button id="bankCopy">Copy to…</button>
+<button id="bankImport">Import</button><input id="bankFile" type="file" accept=".json" hidden>
+<button id="bankExport">Export</button>
+</div><p id="bankHint" class="hint"></p></div>
 <div class="tools">
 <h1>Parametric EQ</h1>
 <span id="curveName">Flat</span>
@@ -183,32 +199,15 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <button id="saveEq" class="primary">Save PEQ</button>
 <button id="restoreEq">Revert EQ</button><button id="reset">Reset EQ</button><button id="sort">Sort by Hz</button>
 <button id="loadPeq">Import PEQ</button><input type="file" accept=".txt,.peq,.cfg" id="peqFile" hidden>
-<button id="loadProfile">Import VDC</button><input type="file" accept=".vdc,.txt" id="profile" hidden>
 <button id="export">Export EQ</button>
-<label class="row" title="Enable the saved DDC or custom PEQ preset">Use preset<input id="ddc" type="checkbox" disabled></label>
+<label class="row" title="Enable the saved custom PEQ preset">Use PEQ<input id="peqOn" type="checkbox" disabled></label>
 </div></div>
 <div class="summary"><div><p id="profileInfo"></p><p class="hint" id="editorHint"></p><details id="translated" hidden><summary>Saved PEQ bands</summary><pre id="bandList"></pre></details></div>
 <div class="pad"><label class="row" for="headroom">Saved headroom<output id="headroomVal">—</output></label><input type="range" min="0" max="18" step="1" id="headroom" disabled></div></div>
-</section>
-<section id="output" class="page settings" hidden>
-<h1>Volume</h1>
-<div class="settingsGrid">
-<div><label class="row"><h2>Independent volume</h2><input type="checkbox" id="independent" disabled></label>
-<p class="hint" id="volumeHelp"></p>
-<div class="big"><span id="level">—</span><span id="unit"> dB</span></div>
-<div class="slider"><button id="down" aria-label="Lower volume">−</button><input id="play" aria-label="Playback offset" type="range" min="-60" max="0" step="1" disabled><input id="dacLevel" aria-label="Hardware level" type="range" min="-60" max="0" step=".5" hidden disabled><button id="up" aria-label="Raise volume">+</button></div>
-<div class="scale"><span id="floor">−60 dB</span><span>0 dB</span></div>
-<p class="hint" id="volumeStatus"></p>
-</div>
-<div><div class="row"><h2>Channel trim</h2><button id="balance" disabled>Center both</button></div>
-<label class="trim">Left<input type="range" min="-12" max="0" step=".5" id="left" disabled><output id="leftVal">—</output></label>
-<label class="trim">Right<input type="range" min="-12" max="0" step=".5" id="right" disabled><output id="rightVal">—</output></label>
-<p class="hint">Trim is applied separately to each CS43131. Use Read settings after adjusting the physical buttons.</p>
-</div></div></section>
-<section id="effects" class="page settings" hidden>
+<section id="effects" class="settings">
 <div class="row"><h1>Effects</h1><div class="tag" id="fxRate"></div></div>
-<div class="settingsGrid"><div><label class="row line"><span><strong>Pure bypass</strong><br><small>Skip PEQ, DDC and effects. Keep DAC volume and DRE.</small></span><input id="bypass" type="checkbox" class="toggle" disabled></label>
-<label class="row line"><span><strong>Bypass effects</strong><br><small>Skip ViPER Bass, AnalogX, Tube, crossfeed and surround. Keep DRE and DDC or PEQ.</small></span><input id="skip" type="checkbox" class="toggle" disabled></label>
+<div class="settingsGrid"><div><label class="row line"><span><strong>Pure bypass</strong><br><small>Skip PEQ and effects. Keep DAC volume and DRE.</small></span><input id="bypass" type="checkbox" class="toggle" disabled></label>
+<label class="row line"><span><strong>Bypass effects</strong><br><small>Skip ViPER Bass, AnalogX, Tube, crossfeed and surround. Keep DRE and PEQ.</small></span><input id="skip" type="checkbox" class="toggle" disabled></label>
 <label class="row line"><span><strong>Extended sample rate mode</strong><br><small>Enable Bypass effects first. Raise UAC2 playback from 192 to 384 kHz and switch to a separate 5-band PEQ preset saved on the DAC.</small></span><input id="extended" type="checkbox" class="toggle" disabled></label>
 <p class="hint" id="ratePolicy" aria-live="polite"></p>
 <details id="winAudio" hidden><summary>No sound or missing formats in Windows?</summary>
@@ -245,6 +244,22 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 </div>
 
 </div></section>
+</section>
+<section id="output" class="page settings" hidden>
+<h1>Volume</h1>
+<div class="settingsGrid">
+<div><label class="row"><h2>Independent volume</h2><input type="checkbox" id="independent" disabled></label>
+<p class="hint" id="volumeHelp"></p>
+<div class="big"><span id="level">—</span><span id="unit"> dB</span></div>
+<div class="slider"><button id="down" aria-label="Lower volume">−</button><input id="play" aria-label="Playback offset" type="range" min="-60" max="0" step="1" disabled><input id="dacLevel" aria-label="Hardware level" type="range" min="-60" max="0" step=".5" hidden disabled><button id="up" aria-label="Raise volume">+</button></div>
+<div class="scale"><span id="floor">−60 dB</span><span>0 dB</span></div>
+<p class="hint" id="volumeStatus"></p>
+</div>
+<div><div class="row"><h2>Channel trim</h2><button id="balance" disabled>Center both</button></div>
+<label class="trim">Left<input type="range" min="-12" max="0" step=".5" id="left" disabled><output id="leftVal">—</output></label>
+<label class="trim">Right<input type="range" min="-12" max="0" step=".5" id="right" disabled><output id="rightVal">—</output></label>
+<p class="hint">Trim is applied separately to each CS43131. Use Read settings after adjusting the physical buttons.</p>
+</div></div></section>
 <section id="hardware" class="page settings" hidden>
 <h1>Device</h1><div class="settingsGrid"><div><h2>PCM filter</h2><p class="hint">Changing filters may briefly interrupt playback.</p>
 <div class="filters" id="filters" role="group" aria-label="PCM filter"></div>
@@ -288,7 +303,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <p id="fwStatus" role="status" aria-live="polite">Choose firmware to start. Nothing is written automatically.</p>
 <p class="hint">A normal install keeps your settings. Keep this tab open, USB connected and the computer awake until verification and reboot finish.</p>
 <label id="cleanChoice"><input type="checkbox" id="fwClean" disabled>Clean install · Erase saved DAC settings</label>
-<p class="hint" id="resetWarning" hidden>Export presets first. After firmware verification, this clears stock controls, levels, EQ, both custom presets and DSP settings. The new firmware loads its built-in defaults on reboot. Volume may increase.</p>
+<p class="hint" id="resetWarning" hidden>Export presets first. After firmware verification, this clears stock controls, levels, EQ, both working PEQ profiles and DSP settings. The 32 preset slots are preserved. The new firmware loads its built-in defaults on reboot. Volume may increase.</p>
 <label id="fwConsent"><input type="checkbox" id="fwReady">I have the original updater and a working backup. My headphones are unplugged.</label>
 <div class="fwButtons"><button class="primary" id="fwInstall" disabled>Install firmware</button><button id="fwClear">Clear selection</button></div>
 <details><summary>Transfer log and recovery</summary>
@@ -317,7 +332,7 @@ const fields={
  bass:[31,1,250,1],
  cross:[31,0,50,1],
  delay:[31,0,2000,1],
- ddc:[31,0,1,1],
+ peqOn:[31,0,1,1],
  bassMode:[31,0,1,1],
  bassHz:[31,20,250,1],
  tubeMix:[31,0,100,1],
@@ -328,7 +343,7 @@ const fields={
  headroom:[31,0,18,1],analog:[31,0,3,1],bassOn:[31,0,1,1],diffOn:[31,0,1,1],preamp:[31,0,18,1],skip:[31,0,2,1]
 };
 const volumeKey=k=>k==="independent"||k==="dacLevel",volumeTag=0x014c4f56;
-const ID=0x4b,fxKeys=["bypass", "tube", "bass", "cross", "delay", "ddc", "bassMode", "bassHz", "tubeMix", "crossHz", "crossTime", "side", "surroundMix", "headroom","analog","bassOn","diffOn","preamp","skip"],fxTag=0x07505344;
+const ID=0x4b,fxKeys=["bypass", "tube", "bass", "cross", "delay", "peqOn", "bassMode", "bassHz", "tubeMix", "crossHz", "crossTime", "side", "surroundMix", "headroom","analog","bassOn","diffOn","preamp","skip"],fxTag=0x07505344;
 const outputs=["Black Pearl DSP","Black Pearl Standard","Black Pearl Extended"];
 const separateOutputs=()=>demo||outputs.includes(device?.productName);
 const policies=["Effects · 96 kHz · 6 bands","Standard · 192 kHz · 10 bands","Extended · 384 kHz · 5 bands"];
@@ -345,49 +360,6 @@ function fxLabel(k,v){
  if(k==="delay")return (v/100).toFixed(2)+" ms";
  if(k==="crossTime")return [44100,48000].includes(rate)?Math.round(v*1e6/rate)+" µs":v+" frames";
  return v+"%";
-}
-function parseVdc(text){
- const banks=[44100,48000].map(rate=>{
-  const lines=text.trim().split(/\r?\n/).map(l=>l.trim()).filter(l=>l.startsWith("SR_"+rate+":"));
-  if(lines.length!==1)throw Error("Expected one SR_"+rate+" bank.");
-  const raw=lines[0].split(":").slice(1).join(":").split(",");
-  if(raw.length%5||raw.length>50)throw Error("Each bank needs 1–10 groups of five coefficients.");
-  const a=raw.map(x=>{
-   if(!x.trim()||!Number.isFinite(+x)||Math.abs(+x)>3)throw Error("Invalid or unsupported coefficient.");
-   return +x;
-  });
-  for(let i=0;i<a.length;i+=5){
-   if(Math.abs(a[i+4])>=1||Math.abs(a[i+3])>=1-a[i+4])throw Error("Unstable DDC filter.");
-  }
-  return a;
- });
- if(banks[0].length!==banks[1].length)throw Error("Both rates need the same band count.");
- const out=[];
- for(let i=0;i<banks[0].length;i+=5){
-  const [a,b]=banks.map((bank,j)=>recoverPeak(bank.slice(i,i+5),j?48000:44100,i/5+1));
-  if(!a&&!b)continue;
-  if(!a||!b||Math.abs(a.hz-b.hz)>2||Math.abs(a.gain-b.gain)>26)
-   throw Error("The two banks disagree on band "+(i/5+1)+". One PEQ preset cannot represent both.");
-  if(b.gain)out.push(b);
- }
- return out;
-}
-// DDCToolbox VdcImporter and Biquad bandwidth convention. For a normalized
-// peak the extremum and octave width have a closed-form inverse. The DAC
-// uses a single Q across clocks, referenced here to the 48 kHz bank.
-function recoverPeak([b,c,d,e,f],fs,index){
- const near=x=>Math.abs(x)<1e-7;
- if(near(b-1)&&near(c+e)&&near(d+f))return null;
- if(!near(c+e)||!near(b+d-1+f)||b<=d||Math.abs(e)>=1-f)
-  throw Error("Band "+index+" is not a supported peaking filter. Nothing sent.");
- const w=Math.acos(e/(1-f)),sn=Math.sin(w),A=Math.sqrt((b-d)/(1+f));
- const alpha=A*(1+f)/(1-f);
- const octaves=2*Math.asinh(alpha/sn)*sn/(w*Math.LN2);
- const Q=0.5/Math.sinh(Math.LN2*octaves*w/(2*sn));
- const hz=Math.round(w*fs/(2*Math.PI)),q=Math.round(256*Q),gain=Math.round(256*40*Math.log10(A));
- if(!(hz>=20&&hz<=20000&&q>=26&&q<=7680&&Math.abs(gain)<=4608))
-  throw Error("Band "+index+" exceeds PEQ limits (20–20000 Hz, Q 0.102–30, ±18 dB).");
- return {hz,q,gain};
 }
 const pcmRates=[44100,48000,88200,96000,176400,192000,352800,384000];
 const bandTypes=["PK","LSQ","HSQ"];
@@ -510,6 +482,7 @@ function encode(k,v){
  data[1]=k==="version"?12:fields[k][0];
  const trim=k==="left"||k==="right",offset=k==="play"||k==="capture";
  data[2]=trim?4:offset?2:1;
+ if(k==="version")view.setUint32(55,0x3f385042,true);
  if(k==="version")view.setUint32(19,0x3f514550,true);
  if(k==="version")view.setUint32(47,0x3f4c4f56,true);
  if(volumeKey(k)){
@@ -538,8 +511,203 @@ function decode(k,d){
  if(fxKeys.includes(k))return d.getUint16(7,true);
  return d.getUint8(3);
 }
+const bankTag=0x01385042;
+function bankHash(bytes){
+ let h=2166136261;
+ for(const byte of bytes)h=Math.imul(h^byte,16777619);
+ return h>>>0;
+}
+function presetName(name){
+ if(typeof name!=="string"||!name.trim()||[...name.trim()].length>16||/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(name))
+  throw Error("Enter a preset name of 1–16 characters.");
+ return name.trim();
+}
+// Fixed v1 layout. Keep volume, DRE and board settings out of shared files.
+function packPreset(p){
+ if(p?.format!=="Black Pearl DSP 1"||!Array.isArray(p.bands)||!p.fx)throw Error("Choose a Black Pearl DSP preset.");
+ const name=new TextEncoder().encode(presetName(p.name)),a=new Uint8Array(192),v=new DataView(a.buffer);
+ a[0]=name.length;a.set(name,1);
+ fxKeys.forEach((k,i)=>{
+  if(!valid(k,p.fx[k]))throw Error("Invalid preset setting: "+k);
+  v.setUint16(126+2*i,p.fx[k],true);
+ });
+ if(p.bands.length>(p.fx.skip===2?5:10))throw Error("Too many bands for this playback mode.");
+ for(const b of p.bands){
+  if(![b?.hz,b?.q,b?.gain].every(Number.isInteger)||b.hz<20||b.hz>20000||Math.abs(b.gain)>4608)
+   throw Error("Invalid preset filter.");
+ }
+ a[65]=p.bands.length;
+ a.set(packProfile("PEQ",p.bands,p.fx.headroom).slice(56,116),66);
+ v.setUint32(188,bankHash(a.subarray(0,188)),true);
+ return a;
+}
+function unpackPreset(a){
+ const v=new DataView(a.buffer,a.byteOffset,a.length);
+ if(a.length!==192||a[0]>64||v.getUint32(188,true)!==bankHash(a.subarray(0,188)))throw Error("Preset checksum failed.");
+ const raw=new Uint8Array(128);
+ raw.set(a.subarray(66,126),56);raw[116]=a[65];raw[119]=1;
+ const p={format:"Black Pearl DSP 1",name:new TextDecoder("utf8",{fatal:true}).decode(a.slice(1,1+a[0])),
+  bands:unpackProfile(raw).peaks,fx:Object.fromEntries(fxKeys.map((k,i)=>[k,v.getUint16(126+2*i,true)]))};
+ if(packPreset(p).some((b,i)=>b!==a[i]))throw Error("Unsupported preset data.");
+ return p;
+}
+function bankPacket(slot,chunk,data){
+ if(!Number.isInteger(slot)||slot<0||slot>=32||!Number.isInteger(chunk)||chunk<0||chunk>(data?6:5))throw Error("Invalid preset address.");
+ const a=profilePacket(128+slot),v=new DataView(a.buffer);
+ a[5]=chunk;v.setUint32(39,bankTag,true);
+ if(data){
+  a[0]=1;
+  if(chunk===6)v.setUint32(7,bankHash(data),true);
+  else a.set(data.subarray(chunk*32,chunk*32+32),7);
+ }
+ return a;
+}
 let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},simulation={};
 let demoSlots=[];
+let hasBank=false,bankNames=[],demoBank=[];
+const slotIndex=()=>Number($("bankSlot").value);
+for(let i=0;i<32;i++)$("bankSlot").add(new Option("",String(i)));
+function selectSlot(){
+ $("bankName").value=bankNames[slotIndex()]||"";
+ renderBank();
+}
+function renderBank(){
+ const ready=hasBank&&hasFx&&!busy&&base.play!==undefined;
+ const filled=!!bankNames[slotIndex()];
+ for(const [i,option] of Array.from($("bankSlot").options).entries())
+  option.textContent=String(i+1).padStart(2,"0")+" · "+(bankNames[i]||"Empty");
+ for(const id of ["bankSlot","bankName","bankSave","bankImport","bankFile"])$(id).disabled=!ready;
+ for(const id of ["bankLoad","bankRename","bankCopy","bankExport"])$(id).disabled=!ready||!filled;
+ $("bankHint").textContent=!hasBank?"Connect a v18 DAC or try the demo to use 32 slots.":
+  (demo?"Temporary demo slots. ":"")+"Save captures PEQ and effects. Edited bands enable PEQ on recall. Volume and DRE stay unchanged.";
+}
+$("bankSlot").onchange=selectSlot;
+$("bankName").oninput=e=>{
+ const chars=[...e.target.value];
+ if(chars.length>16)e.target.value=chars.slice(0,16).join("");
+};
+async function bankRead(token,i,directory=false){
+ if(demo)return demoBank[i]?.slice()||new Uint8Array(192);
+ const data=new Uint8Array(192);
+ for(let j=0;j<6;j++){
+  check(token);
+  data.set(await exchange("bank",undefined,bankPacket(i,j)),32*j);
+  await sleep(12);check(token);
+  if(directory&&data[0]<32*(j+1))break;
+ }
+ return data;
+}
+async function readNames(token){
+ if(!hasBank)return;
+ note("Reading DSP preset names…");
+ for(let i=0;i<32;i++){
+  const data=await bankRead(token,i,true);
+  check(token);
+  bankNames[i]=data[0]?new TextDecoder().decode(data.slice(1,1+data[0])):"";
+ }
+ selectSlot();
+}
+async function storePreset(token,i,data){
+ check(token);
+ if(!demo&&!confirm((bankNames[i]?"Replace slot "+(i+1)+" · "+bankNames[i]:"Save to slot "+(i+1))+"? Pause playback first."))return;
+ note("Saving slot "+(i+1)+"…");
+ if(demo)demoBank[i]=data.slice();
+ else for(let j=0;j<=6;j++){
+  check(token);
+  await exchange("bank",1,bankPacket(i,j,data));
+  await sleep(j===6?650:45);
+ }
+ const actual=await bankRead(token,i);
+ check(token);
+ if(data.some((b,j)=>b!==actual[j]))throw Error("Preset readback failed. Reconnect to check the slot.");
+ bankNames[i]=unpackPreset(actual).name;
+ $("bankSlot").value=String(i);selectSlot();
+ note("Verified slot "+(i+1)+" · "+bankNames[i]+(demo?" in demo.":" on the DAC."));
+}
+function savePreset(p){
+ try{
+  const data=packPreset(p),i=slotIndex();
+  run(token=>storePreset(token,i,data));
+ }catch(e){note(e.message,true)}
+}
+$("bankSave").onclick=()=>{
+ if(switchingSlot())return note("Apply the playback mode and reconnect before saving.",true);
+ const fx=Object.fromEntries(fxKeys.map(k=>[k,edit[k]]));
+ if(draftDirty){fx.headroom=+$("padEdit").value;fx.peqOn=1}
+ savePreset({format:"Black Pearl DSP 1",name:$("bankName").value,fx,bands:draft});
+};
+$("bankImport").onclick=()=>$("bankFile").click();
+$("bankFile").onchange=async e=>{
+ const file=e.target.files[0],token=session,i=slotIndex();e.target.value="";
+ if(!file||busy||!hasBank)return;
+ try{
+  if(file.size>32768)throw Error("Preset exceeds 32 KiB.");
+  const p=JSON.parse(await file.text());
+  if(session===token&&!busy&&i===slotIndex())savePreset(p);
+ }catch(e){note(e.message,true)}
+};
+function withPreset(action){
+ const i=slotIndex();
+ return run(async token=>{
+  const p=unpackPreset(await bankRead(token,i));
+  check(token);await action(token,p,i);
+ });
+}
+$("bankRename").onclick=()=>{
+ try{
+  const name=presetName($("bankName").value);
+  withPreset((token,p,i)=>storePreset(token,i,packPreset({...p,name})));
+ }catch(e){note(e.message,true)}
+};
+$("bankCopy").onclick=()=>{
+ const answer=prompt("Copy to slot 1–32");
+ if(answer===null)return;
+ const dest=Number(answer)-1;
+ if(!Number.isInteger(dest)||dest<0||dest>=32||dest===slotIndex())return note("Choose another slot from 1 to 32.",true);
+ withPreset((token,p)=>storePreset(token,dest,packPreset(p)));
+};
+$("bankExport").onclick=()=>withPreset((token,p)=>{
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:"application/json"}));
+ link.download=p.name.replace(/[\\/:*?"<>|]/g,"_")+".json";
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+});
+async function setPresetValue(token,k,v){
+ check(token);
+ if(base[k]===v)return;
+ await exchange(k,v);
+ if(!demo)await sleep(k==="peqOn"?650:140);
+ check(token);
+ if(await exchange(k)!==v)throw Error("Could not verify "+k+". Reconnect and check the DAC.");
+ base[k]=edit[k]=v;
+}
+$("bankLoad").onclick=()=>withPreset(async(token,p,i)=>{
+ const mode=p.fx.skip;
+ if(changes().some(k=>!fxKeys.includes(k)))return note("Apply or discard pending device settings first.",true);
+ if(!demo&&mode!==base.skip){
+  if(!confirm("This preset uses "+outputs[mode]+". Pause playback and remove headphones. Switch modes, reconnect and recall slot "+(i+1)+" again? Unsaved edits will be lost."))return;
+  edit.skip=mode;
+  await persist(token);check(token);
+  draftDirty=false;
+  await exchange("skip",mode);
+  closeSession();note("Reconnect to "+outputs[mode]+", check volume and recall slot "+(i+1)+" again.");
+  return;
+ }
+ if(!demo&&!confirm("Recall "+p.name+"? This replaces the working PEQ and effects, including unsaved changes. Pause playback and unplug headphones first."))return;
+ note("Recalling "+p.name+"…");
+ if(demo)await setPresetValue(token,"skip",mode);
+ edit={...base};
+ await setPresetValue(token,"peqOn",0);
+ await writeProfile(token,packProfile(new TextEncoder().encode(p.name).length<=56?p.name:"Slot "+(i+1),p.bands,p.fx.headroom),true);
+ base.headroom=edit.headroom=p.fx.headroom;
+ if(demo)simulation.headroom=p.fx.headroom;
+ for(const k of fxKeys)if(k!=="peqOn"&&k!=="bypass")await setPresetValue(token,k,p.fx[k]);
+ await setPresetValue(token,"peqOn",p.fx.peqOn);
+ await setPresetValue(token,"bypass",p.fx.bypass);
+ if(!demo)await persist(token);
+ resetEditor();note("Recalled slot "+(i+1)+" · "+p.name);
+});
+
 let suggested=null,hasFx=false,loaded=0,rate=0,profileName="",peaks=[];
 let hasShelves=false,hasVolume=false,hasDre=false,dreStatus=0,dreMask=0;
 const dreNames=["Stock","DRE Off"];
@@ -564,6 +732,11 @@ function onInput(e){
  const d=e.data,r=pending;
  if(!r||e.target!==device||e.reportId!==ID||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==r.request[1])return;
  if(r.request[1]===22&&d.getUint8(3)!==r.request[3])return;
+ if(r.key==="version")hasBank=d.getUint32(59,true)===bankTag;
+ if(r.key==="bank"){
+  if(d.getUint32(43,true)!==bankTag||d.getUint8(4)!==r.request[4]||d.getUint8(5)!==r.request[5])return;
+  return r.finish(null,new Uint8Array(d.buffer,d.byteOffset+7,32).slice());
+ }
  if(r.key==="version")hasShelves=d.getUint32(23,true)===0x01514550;
  if(r.key==="version")hasVolume=d.getUint32(51,true)===volumeTag;
  if(volumeKey(r.key)&&(d.getUint32(51,true)!==volumeTag||d.getUint8(4)!==r.request[4]))return;
@@ -585,10 +758,10 @@ function onInput(e){
 async function exchange(k,v,custom){
  if(demo){
   if(k==="skip"&&v!==undefined&&((v===2)!==(simulation.skip===2))){
-   demoSlots[Number(simulation.skip===2)]={loaded,profileName,peaks,suggested,ddc:simulation.ddc,headroom:simulation.headroom};
-   const slot=demoSlots[Number(v===2)]||{loaded:0,profileName:"",peaks:[],suggested:null,ddc:0,headroom:6};
+   demoSlots[Number(simulation.skip===2)]={loaded,profileName,peaks,suggested,peqOn:simulation.peqOn,headroom:simulation.headroom};
+   const slot=demoSlots[Number(v===2)]||{loaded:0,profileName:"",peaks:[],suggested:null,peqOn:0,headroom:6};
    ({loaded,profileName,peaks,suggested}=slot);
-   for(const key of ["ddc","headroom"])simulation[key]=base[key]=edit[key]=slot[key];
+   for(const key of ["peqOn","headroom"])simulation[key]=base[key]=edit[key]=slot[key];
   }
   if(v!==undefined)simulation[k]=v;
   return simulation[k];
@@ -616,6 +789,7 @@ function position(k,v){
  return Math.max(lo,Math.min(hi,Math.round(v/step)*step));
 }
 function render(){
+ renderBank();
  const active=demo||!!device?.opened,ready=active&&!busy&&base.play!==undefined;
  const dirty=changes().length;
  $("connect").textContent=device?"Disconnect":"Connect DAC";$("connect").disabled=busy||demo;
@@ -630,7 +804,7 @@ function render(){
    for(const b of $(k==="dre"?"dre":"filters").children){b.disabled=!enabled;b.setAttribute("aria-pressed",String(+b.value===v))}
    continue;
   }
-  const el=$(k);el.disabled=!enabled||(fxKeys.includes(k)&&k!=="bypass"&&k!=="skip"&&!!edit.bypass)||(!!edit.skip&&fxKeys.includes(k)&&!["ddc","headroom","preamp","bypass","skip"].includes(k))||(k==="ddc"&&!edit.ddc&&!loaded);
+  const el=$(k);el.disabled=!enabled||(fxKeys.includes(k)&&k!=="bypass"&&k!=="skip"&&!!edit.bypass)||(!!edit.skip&&fxKeys.includes(k)&&!["peqOn","headroom","preamp","bypass","skip"].includes(k))||(k==="peqOn"&&!edit.peqOn&&!loaded);
   if(el.type==="checkbox")el.checked=k==="skip"?!!v:v===1;
   else if(el.type==="range"){
    const fraction=v===undefined?0:(position(k,v)-fields[k][1])/(fields[k][2]-fields[k][1]);
@@ -649,22 +823,21 @@ function render(){
  const changing=edit.skip!==base.skip;
  const guidance=separateOutputs()?(changing?"Pause playback. After reconnecting, select "+outputs[edit.skip]+" in Windows and check its volume.":"Windows output: "+outputs[base.skip]+"."):(edit.skip<base.skip?"Before applying, set Windows playback to 48 or 96 kHz. A saved higher rate can silence the DAC.":"Pause playback before changing modes. USB will reconnect.");
  $("ratePolicy").textContent=hasFx&&edit.skip!==undefined?"UAC2 · "+policies[edit.skip]+". "+guidance:"";
- $("fxInfo").textContent=!active?"Connect to read the playback mode.":!hasFx?"Playback DSP requires Black Pearl DSP v7 or later.":edit.bypass?"Pure bypass skips all software processing. The selected rate limit still applies.":edit.ddc?"DDC selected through native PEQ.":base.skip===2?"Extended PEQ off. Playback is flat before input attenuation.":"Built-in PEQ path selected.";
+ $("fxInfo").textContent=!active?"Connect to read the playback mode.":!hasFx?"Playback DSP requires Black Pearl DSP v7 or later.":edit.bypass?"Pure bypass skips all software processing. The selected rate limit still applies.":edit.peqOn?"Custom PEQ selected.":base.skip===2?"Extended PEQ off. Playback is flat before input attenuation.":"Built-in PEQ path selected.";
  if(switchingSlot()){
-  $("ddc").disabled=$("headroom").disabled=true;
+  $("peqOn").disabled=$("headroom").disabled=true;
   $("fxInfo").textContent="Apply and reconnect to load the other saved preset. The profile below belongs to the current mode.";
  }
- if(edit.ddc!==base.ddc||edit.headroom!==base.headroom)$("skip").disabled=$("extended").disabled=true;
+ if(edit.peqOn!==base.peqOn||edit.headroom!==base.headroom)$("skip").disabled=$("extended").disabled=true;
  const bypassed=eqBypassed();
- if(bypassed)$("ddc").disabled=$("headroom").disabled=true;
- $("profile").disabled=$("loadProfile").disabled=bypassed||busy||active&&(!ready||!hasFx||!!base.ddc||!!dirty);
+ if(bypassed)$("peqOn").disabled=$("headroom").disabled=true;
  $("translated").hidden=!loaded;
  const limit=bandLimit();
  let used=0;
  $("bandList").textContent=loaded?describe(peaks).split("\n").map((line,i)=>line+(peaks[i]?.gain&&++used>limit?"   (skipped)":"")).join("\n"):"";
- $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(base.ddc?(base.bypass?"Preset bypassed":profileName==="Custom PEQ"?"Preset on":"DDC on"):"Preset off"):"No profile saved");
+ $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(base.peqOn?(base.bypass?"Preset bypassed":"PEQ on"):"Preset off"):"No profile saved");
  if(!bypassed){
-  $("profileInfo").textContent+=base.ddc?" · Switch Use preset off and apply before replacing.":dirty?" · Apply or discard changes before loading.":"";
+  $("profileInfo").textContent+=base.peqOn?" · Switch Use PEQ off and apply before replacing.":dirty?" · Apply or discard changes before loading.":"";
   if(loaded&&peaks.filter(b=>b.gain).length>limit)$("profileInfo").textContent+=" · This mode uses the first "+limit+" active bands. The rest stay saved.";
   if(suggested!==null)$("profileInfo").textContent+=" · Estimated headroom "+suggested+" dB"+(edit.headroom<suggested?" · Possible clipping":"");
  }
@@ -714,6 +887,7 @@ $("balance").onclick=()=>{change("left",0);change("right",0)};
 $("discard").onclick=()=>{edit={...base};render();note("Pending changes discarded.")};
 function closeSession(){
  session++;
+ hasBank=false;bankNames=[];demoBank=[];selectSlot();
  const old=device;
  if(pending)pending.finish(Error("Disconnected"));
  suggested=null;hasShelves=hasVolume=false;hasFx=false;loaded=rate=0;peaks=[];profileName="";hasDre=false;dreStatus=dreMask=0;device=null;busy=demo=false;base={};edit={};
@@ -760,6 +934,7 @@ async function readAll(token,discardDraft=false){
   if(hasFx&&loaded)await readProfile(token);
   else {loaded=0;profileName="";peaks=[];suggested=null}
  }
+ await readNames(token);
  check(token);base=fresh;edit={...base};
  if(discardDraft||!draftDirty)resetEditor();
  const outside=Object.keys(fields).filter(k=>k in base&&!valid(k,base[k]));
@@ -784,39 +959,11 @@ if(navigator.hid)navigator.hid.addEventListener("disconnect",e=>{if(e.device===d
 $("demo").onclick=()=>{
  if(demo)return closeSession();
  loaded=0;peaks=[];profileName="";suggested=null;
- demoSlots=[];demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,ddc:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
+ demoSlots=[];hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
 };
-$("loadProfile").onclick=()=>$("profile").click();
-$("profile").onchange=async e=>{
- const file=e.target.files[0],sessionAtOpen=session;e.target.value="";
- if(!file||$("profile").disabled)return;
- if(draftDirty&&!confirm("Replace unsaved EQ edits with this file?"))return;
- let bank;
- try{if(file.size>32768)throw Error("Profile too large.");bank=parseVdc(await file.text())}
- catch(err){note(err.message,true);return}
- if(sessionAtOpen!==session||$("profile").disabled)return;
- if(!device&&!demo){
-  profileName=file.name;peaks=bank;resetEditor();edited();
-  note("VDC imported offline. Connect to save or export your EQ.");return;
- }
- if(base.skip===2&&bank.length>5){
-  const answer=prompt("Extended PEQ holds five active bands. Choose up to five band numbers separated by commas. This only changes the Extended preset.\n\n"+describe(bank).split("\n").map((line,i)=>(i+1)+". "+line).join("\n"),"1,2,3,4,5");
-  if(answer===null)return;
-  const selected=answer.split(",").map(Number);
-  if(selected.length>5||new Set(selected).size!==selected.length||selected.some(n=>!Number.isInteger(n)||n<1||n>bank.length))return note("Choose one to five distinct band numbers. No changes sent.",true);
-  bank=selected.map(n=>bank[n-1]);
- }
- let data;
- try{data=packProfile(file.name,bank,base.headroom)}catch(err){note(err.message,true);return}
- if(!demo&&!confirm("Save "+file.name+" as a native PEQ preset on the DAC? Pause playback first. This replaces the previous import.\n\n"+describe(bank)+(bank.length>bandLimit()?"\nOnly the first "+bandLimit()+" bands will play in this mode. All bands will be saved.":"")+"\n\nEstimated headroom "+estimatePad(bank)+" dB. The response may vary at high frequencies."))return;
- run(async token=>{
-  await writeProfile(token,data);resetEditor();
-  note("Profile loaded. Enable Use preset and apply to listen.");
- });
-};
-async function writeProfile(token,data){
-  if(eqBypassed())throw Error("Turn off Pure bypass and apply before saving a preset.");
+async function writeProfile(token,data,recall=false){
+  if(!recall&&eqBypassed())throw Error("Turn off Pure bypass and apply before saving a preset.");
   if(!demo)for(let i=0;i<=4;i++){
    check(token);note(i<4?"Sending PEQ settings…":"Saving preset to DAC…");
    await exchange("profile",1,profilePacket(i,data));await sleep(i===4?650:45);
@@ -841,7 +988,7 @@ $("apply").onclick=()=>{
  if(keys.includes("skip")&&draftDirty&&!confirm("Switching playback modes will discard unsaved EQ edits. Continue?"))return;
  const nextOutput=separateOutputs()?outputs[edit.skip]:"TE-C";
  const reconnect=separateOutputs()?"Pause playback and unplug headphones. Windows may use a different volume for "+nextOutput+". Select it after USB reconnects, check its volume, then click Connect DAC.":(edit.skip<base.skip?"Set the Windows playback format for Headphones (TE-C) to 48 or 96 kHz first. Keeping a higher rate can stop audio. ":"")+"Pause playback. USB will reconnect. Click Connect DAC again after Windows detects it.";
- if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>k==="dre"?"DRE (experimental, both DACs)   "+(dreNames[base[k]]??"Legacy setting")+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["ddc","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
+ if(!demo&&!confirm((keys.includes("skip")?reconnect+"\n\n":"")+"Apply these changes to the DAC? Pause playback and remove headphones first. Independent mode ignores USB volume. Playback may restart.\n\n"+keys.map(k=>k==="dre"?"DRE (experimental, both DACs)   "+(dreNames[base[k]]??"Legacy setting")+" → "+dreNames[edit[k]]:fxKeys.includes(k)?(k==="skip"?"Playback mode":k)+"   "+(k==="side"?["Left","Right"][edit[k]]:k==="bassMode"?["Natural Bass","Subwoofer"][edit[k]]:k==="skip"?policies[edit[k]]:["peqOn","bypass","bassOn","diffOn"].includes(k)?(edit[k]?"On":"Off"):fxLabel(k,edit[k])):k+"   "+base[k]+" → "+edit[k]).join("\n")))return;
  run(async token=>{
   const save=!demo&&hasFx&&keys.some(k=>k==="dre"||volumeKey(k)||fxKeys.includes(k));
   for(const k of keys){
@@ -853,7 +1000,7 @@ $("apply").onclick=()=>{
     note("Startup mode saved. Select "+nextOutput+" in Windows, check its volume, then click Connect DAC.");
     return;
    }
-   if(!demo)await sleep(["filter","mode","route","dre","ddc","headroom"].includes(k)?650:140);
+   if(!demo)await sleep(["filter","mode","route","dre","peqOn","headroom"].includes(k)?650:140);
    check(token);
    const value=await exchange(k);check(token);
    if(value!==edit[k])throw Error("Could not verify "+k+". Some changes may have applied. Reconnect to read current settings.");
@@ -937,7 +1084,7 @@ function edited(){draftDirty=true;editorState()}
 function editorState(){
  const limit=bandLimit(),active=draft.filter(b=>b.gain);
  const bypassed=eqBypassed(),locked=busy||bypassed;
- const ready=!locked&&hasFx&&base.play!==undefined&&!changes().length&&!base.ddc;
+ const ready=!locked&&hasFx&&base.play!==undefined&&!changes().length&&!base.peqOn;
  for(const el of document.querySelectorAll(".channels input,.channels select,.channels button"))el.disabled=locked;
  $("peqFile").disabled=$("loadPeq").disabled=$("sort").disabled=$("reset").disabled=locked;
  const shelves=draft.some(isShelf),tooLoud=draft.some(b=>isShelf(b)&&b.gain>12*256);
@@ -957,7 +1104,7 @@ function editorState(){
  (active.length>limit?"Only the first "+limit+" active bands are plotted and played. ":"")+
  (tooLoud?"Shelf boost is limited to +12 dB. ":"")+
  (blocked?"Saving shelves requires v16. Peak filters work on v15. ":"")+
- (base.ddc?"Turn off Use preset and apply before saving.":!hasFx?"Preview before attenuation. Edit offline or connect to save.":changes().length?"Apply or discard device changes before saving PEQ.":"Save PEQ replaces this slot. Enable Use preset and apply to listen.");
+ (base.peqOn?"Turn off Use PEQ and apply before using Save PEQ.":!hasFx?"Preview before attenuation. Edit offline or connect to save.":changes().length?"Apply or discard device changes before saving PEQ.":"Save PEQ replaces the working profile. Enable Use PEQ and apply to listen.");
  $("padNumber").textContent=$("padEdit").value;
  $("padEdit").style.setProperty("--fill",100*Number($("padEdit").value)/18+"%");
  let n=0;
@@ -1091,7 +1238,7 @@ $("saveEq").onclick=()=>{
  run(async token=>{
   await writeProfile(token,data);
   base.headroom=edit.headroom=pad;if(demo)simulation.headroom=pad;
-  resetEditor();note("PEQ saved. Turn on Use preset and apply to listen.");
+  resetEditor();note("PEQ saved. Turn on Use PEQ and apply to listen.");
  });
 };
 for(const tab of document.querySelectorAll("[data-page]"))tab.onclick=()=>{
@@ -1115,6 +1262,7 @@ const PearlFirmware=(()=>{
   [0x9f6d3b,{version:14,sha:"8135cf69f6e546f5c6900cdad6fbc5004ef0df94a360f98418fe93f88d681c0a"}],
   [0xa0caeb,{version:15,sha:"fb35167c0033929daad7fa21aa5ee1cf14de0bd638e3b84322b0a3cf3c4e2c74"}],
   [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}],
+  [0xa24303,{version:18,sha:"7e764dbdc53828093adfa5e0237c42973d0dcf40b0368a266b7387fdd87ae592"}],
   [0xa107c1,{version:17,sha:"af364720a1d50a44bd72b88c37636e10c6fd415991f09f3fbb8af35cee4cfc4c"}]
  ]);
  const sha256=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));

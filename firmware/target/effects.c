@@ -1,6 +1,6 @@
 /* PCM effects and native PEQ profile management. */
 #include "device.h"
-enum { BYPASS, TUBE, BASS, CROSS, DELAY, DDC, STYLE, HZ, WET, LOWPASS, TIME, SIDE, MIX, PAD, ANALOG, BASS_ON, DIFF_ON, PREAMP, SKIP, OPTIONS };
+enum { BYPASS, TUBE, BASS, CROSS, DELAY, PEQ_ON, STYLE, HZ, WET, LOWPASS, TIME, SIDE, MIX, PAD, ANALOG, BASS_ON, DIFF_ON, PREAMP, SKIP, OPTIONS };
 #define TAG 0x07505344u
 #define RATE REG(GP(0x15f64))
 #define BANK(name) __attribute__((section("." #name),aligned(4)))
@@ -86,7 +86,7 @@ extern void save_record(u32,u32,u32,u32);
 static Profile saved BANK(vip_ram),pending BANK(vip_ram);
 AT(profile_select) const Profile *selected_profile(void)
 {
-    return fx.option[DDC]?&saved:0;
+    return fx.option[PEQ_ON]?&saved:0;
 }
 AT(profile_check) static u32 digest(u32 p,u32 length)
 {
@@ -111,7 +111,7 @@ AT(profile_read) void restore_profile(void)
 {
     read_chunk(profile_slot(),128,(u32)&saved);
     fx.loaded=saved.magic==PROFILE_MAGIC && saved.check==digest((u32)&saved,124) && valid_profile(&saved);
-    fx.option[DDC]=fx.loaded && saved.active;
+    fx.option[PEQ_ON]=fx.loaded && saved.active;
     fx.option[PAD]=fx.loaded?saved.pad:fx.pad[fx.option[SKIP]==2];
     fx.next=0;
 }
@@ -120,15 +120,15 @@ AT(profile_commit) static void commit(void)
     pending.magic=PROFILE_MAGIC;
     pending.check=digest((u32)&pending,124);
     if(!valid_profile(&pending) || (fx.loaded && saved.check==pending.check)) return;
-    int was_active=fx.option[DDC];
+    int was_active=fx.option[PEQ_ON];
     save_record(1,profile_slot(),(u32)&pending,128);
     restore_profile();
-    if(was_active || fx.option[DDC]) apply_setting(BYTE(GP(0x15f4c)));
+    if(was_active || fx.option[PEQ_ON]) apply_setting(BYTE(GP(0x15f4c)));
     fx.dirty=1;
 }
 AT(fx_upload) static void upload(u32 p,u32 i)
 {
-    if(fx.option[DDC]) return;
+    if(fx.option[PEQ_ON]) return;
     if(!i) fx.next=0;
     if(i!=fx.next) { fx.next=0; return; }
     if(i==4) {
@@ -144,7 +144,7 @@ AT(profile_change) static void change_profile(u32 i,u32 v)
     if(!fx.loaded || fx.option[i]==v) return;
     fx.next=0;
     for(u32 j=0;j<128;j+=4) REG((u32)&pending+j)=REG((u32)&saved+j);
-    if(i==DDC) pending.active=v;
+    if(i==PEQ_ON) pending.active=v;
     else pending.pad=v;
     commit();
 }
@@ -166,7 +166,7 @@ AT(settings_allowed) static int allowed(u32 i,u32 v)
 /* Ignore out-of-range startup codes, including levels above -40 dB. */
 AT(vol_valid) static int saved_option(u32 i,u32 v)
 {
-    if(i==DDC) return !v || (v>=81 && v<=121);
+    if(i==PEQ_ON) return !v || (v>=81 && v<=121);
     return allowed(i,v);
 }
 AT(settings_valid) static int read_settings(u32 slot,Settings *s)
@@ -192,9 +192,9 @@ AT(settings_boot) void restore_dsp(void)
     Settings s;
     if(!latest(&s)) return;
     for(u32 i=0;i<OPTIONS;i++) fx.option[i]=s.values[i];
-    /* The profile owns the DDC flag. Older records left its mirror zero. */
-    dac_level=fx.option[DDC];
-    fx.option[DDC]=0;
+    /* The profile owns the PEQ_ON flag. Older records left its mirror zero. */
+    dac_level=fx.option[PEQ_ON];
+    fx.option[PEQ_ON]=0;
     fx.pad[0]=s.values[PAD];
     fx.pad[1]=s.other_pad;
     dre_restore(s.dre);
@@ -210,10 +210,10 @@ AT(settings_collect) static void collect(Settings *s,u32 mode)
 {
     s->magic=TAG;
     for(u32 i=0;i<OPTIONS;i++) s->values[i]=fx.option[i];
-    /* DDC enable and profile headroom belong to each PEQ record.
+    /* PEQ_ON enable and profile headroom belong to each PEQ record.
        Preserve independent fallback pads for empty slots. */
     /* Limit the power-on level to -40 dB. A quieter choice stays quiet. */
-    s->values[DDC]=startup_level();
+    s->values[PEQ_ON]=startup_level();
     s->values[PAD]=fx.pad[0];
     s->values[SKIP]=mode;
     s->other_pad=fx.pad[1];
@@ -242,15 +242,89 @@ AT(fx_set) static void set_option(u32 i,u32 v)
 {
     if(!allowed(i,v)) return;
     remember_pad(i,v);
-    if(i==DDC || (i==PAD && fx.loaded)) { change_profile(i,v); return; }
+    if(i==PEQ_ON || (i==PAD && fx.loaded)) { change_profile(i,v); return; }
     if(i==SKIP && v!=fx.option[SKIP]) { change_rates(v); return; }
     fx.option[i]=v;
     fx.dirty=1;
 }
+
+/* Eight four-slot groups. Each generation owns a separate erase sector.
+   The host validates the payload before recall. No slot bytes are executed
+   or loaded directly into live audio state. */
+#define BANK_TAG 0x01385042u
+typedef struct { u32 words[48]; } Preset;
+typedef struct {
+    u32 magic,generation;
+    Preset slots[4];
+    u32 check;
+} Group;
+_Static_assert(sizeof(Group)==780,"preset group layout");
+static Group copies[2] BANK(vip_ram);
+static Preset staging BANK(vip_ram);
+static uint16_t expected BANK(bank_state)=0;
+
+AT(bank_read) static int bank_read(u32 offset,Group *g)
+{
+    read_chunk(offset,sizeof(*g),(u32)g);
+    return g->magic==BANK_TAG && g->check==digest((u32)g,offsetof(Group,check));
+}
+AT(bank_latest) static u32 bank_latest(u32 offset)
+{
+    int first=bank_read(offset,copies);
+    if(bank_read(offset+4096,copies+1) &&
+       (!first || (int)(copies[1].generation-copies[0].generation)>0)) return 1;
+    if(!first) {
+        for(u32 j=0;j<sizeof(Group);j+=4) REG((u32)copies+j)=0;
+    }
+    return 0;
+}
+AT(bank_save) static void bank_save(u32 offset,u32 index,u32 slot)
+{
+    Group *g=copies+index;
+    g->magic=BANK_TAG;
+    g->generation++;
+    for(u32 j=0;j<48;j++) g->slots[slot].words[j]=staging.words[j];
+    g->check=digest((u32)g,offsetof(Group,check));
+    save_record(1,offset+4096*(1-index),(u32)g,sizeof(*g));
+}
+AT(bank_put) static void bank_put(u32 p,u32 slot,u32 chunk)
+{
+    u32 key=slot*8+chunk;
+    if(chunk && expected!=key) { expected=0; return; }
+    expected=key+1;
+    for(u32 j=0;j<8;j++) staging.words[chunk*8+j]=REG(p+8+4*j);
+}
+AT(bank_get) static void bank_get(u32 p,Preset *s,u32 chunk)
+{
+    for(u32 j=0;j<8;j++) REG(p+8+4*j)=s->words[chunk*8+j];
+    REG(p+44)=BANK_TAG;
+}
+AT(bank_commit) static void bank_commit(u32 offset,u32 slot,u32 p)
+{
+    int complete=expected==slot*8+6;
+    expected=0;
+    if(complete && REG(p+8)==digest((u32)&staging,sizeof(staging)))
+        bank_save(offset,bank_latest(offset),slot&3);
+}
+AT(bank_report) static void bank_report(u32 packet,u32 p,u32 dir)
+{
+    u32 slot=BYTE(p+5)-128u,chunk=BYTE(p+6);
+    if(slot>=32 || chunk>6) return;
+    u32 offset=0x20000+(slot>>2)*8192;
+    if(dir==1) {
+        if(chunk==6) bank_commit(offset,slot,p);
+        else bank_put(p,slot,chunk);
+    } else if(dir==128 && chunk<6) {
+        bank_get(p,&copies[bank_latest(offset)].slots[slot&3],chunk);
+        send_block(packet,p,64);
+    }
+}
+
 AT(fx_report) void fx_report(u32 packet,u32 p,u32 dir)
 {
     u32 i=BYTE(p+5);
     int band=BYTE(p+2)==32;
+    if(band && REG(p+40)==BANK_TAG) { bank_report(packet,p,dir); return; }
     if(REG(p+40)!=TAG || i>=(band?5:OPTIONS+1)) return;
 
     if(dir==1) {

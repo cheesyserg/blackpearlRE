@@ -1,12 +1,12 @@
 """Exercise the web app's actual JavaScript codec against the compiled RV32 service."""
-import json,sys,subprocess
+import json,sys,subprocess,shutil
 from pathlib import Path
 root=Path(__file__).resolve().parent
 sys.path.insert(0,str(root.parent/'firmware'/'target'))
 from peripheral_test import fixture,address,put,gp,UC_RISCV_REG_SP,UC_RISCV_REG_RA,UC_RISCV_REG_A0,UC_RISCV_REG_A1,UC_RISCV_REG_PC
 codec=(root.parent/'docs/index.html').read_text(encoding='utf8').split('<script>')[1].split('let device=')[0]
 def js(code,values=None):
-    return json.loads(subprocess.check_output(['node','-e',codec+code],input=json.dumps(values).encode()))
+    return json.loads(subprocess.check_output([shutil.which('node') or 'node.exe','-e',codec+code],input=json.dumps(values).encode()))
 cases=js("""
 let cases=[["version","0.5",null,[...encode("version")]]];
 for(const k of Object.keys(fields)){
@@ -32,7 +32,7 @@ def send(data):
     if data[0]==128:
         assert ('0x1753c',packet,report,64) in log
     return list(m.mem_read(report+1,63))
-# Exercise actual VDC parsing, capability negotiation and transfer.
+# Exercise actual PEQ encoding, capability negotiation and transfer.
 version=send(cases[0][3])
 assert version[23:27]==[80,69,81,1]
 old_version=cases[0][3].copy()
@@ -46,14 +46,44 @@ writes=[]
 def program(m,pc,size,arg):
     off,src,n=[m.reg_read(UC_RISCV_REG_A0+i) for i in range(3)]
     off=log[-1][1]
-    assert (off in (0x3a000,0x3b000) and n==128) or (off in (0x3c000,0x3d000) and n==52)
+    assert (0x20000<=off<0x30000 and off%4096==0 and n==780) or (off in (0x3a000,0x3b000) and n==128) or (off in (0x3c000,0x3d000) and n==52)
     writes.append(off)
     m.mem_write(0x48000000+off,bytes(m.mem_read(src,n)))
 m.hook_add(UC_HOOK_CODE,program,begin=0x82200,end=0x82200)
+assert version[59:63]==[66,80,56,1]
+bank=js("""
+const fx=Object.fromEntries(fxKeys.map(k=>[k,fields[k][1]]));
+console.log(JSON.stringify(Array.from({length:32},(_,slot)=>{
+ const data=packPreset({format:"Black Pearl DSP 1",name:"Slot "+slot,fx:{...fx,tube:slot},bands:[{hz:100+slot,gain:512,q:256}]});
+ return [[...data],Array.from({length:7},(_,i)=>[...bankPacket(slot,i,data)]),Array.from({length:6},(_,i)=>[...bankPacket(slot,i)])];
+})))
+""")
+def read_slot(i):
+    return sum([send(r)[7:39] for r in bank[i][2]],[])
+assert not any(read_slot(31))
+for j in (0,1,3,4,5,6): send(bank[0][1][j])
+bad=bank[0][1][-1].copy()
+bad[7]^=1
+for r in bank[0][1][:-1]+[bad]: send(r)
+for r in bank[0][1]:
+    invalid=r.copy()
+    invalid[4]=160
+    send(invalid)
+assert not writes
+for i,(_,blocks,_) in enumerate(bank):
+    for r in blocks: send(r)
+    assert writes[-1]==0x20000+(i//4*2+1-i%2)*4096
+assert len(writes)==32
+for i,(data,_,_) in enumerate(bank): assert read_slot(i)==data,i
+m.mem_write(0x48000000+writes[-1],bytes(100))
+assert not any(read_slot(31))
+for i in range(31): assert read_slot(i)==bank[i][0]
+writes.clear()
+print("PASS all 32 DSP slots, transfer bounds, checksum, interrupted save and previous generation")
 packets,reads,on,query=js(r"""
-const peaks=parseVdc([44100,48000].map(fs=>"SR_"+fs+":"+nativeRow({hz:1000,gain:768,q:256},fs).map(v=>v/2**28)).join("\n"));
-const data=packProfile("test.vdc",peaks,6);
-console.log(JSON.stringify([Array.from({length:5},(_,i)=>[...profilePacket(i,data)]),Array.from({length:4},(_,i)=>[...profilePacket(i)]),[...encode("ddc",1)],[...encode("ddc")]]))
+const peaks=[{hz:1000,gain:768,q:256}];
+const data=packProfile("test.peq",peaks,6);
+console.log(JSON.stringify([Array.from({length:5},(_,i)=>[...profilePacket(i,data)]),Array.from({length:4},(_,i)=>[...profilePacket(i)]),[...encode("peqOn",1)],[...encode("peqOn")]]))
 """)
 for i in (0,1,3,4):send(packets[i])
 assert send(query)[5]==0
@@ -76,7 +106,7 @@ send(extended)
 assert not writes and not send(query)[5] and not m.mem_read(gp-0x737,1)[0]
 from copy import deepcopy
 other=deepcopy(packets)
-other[0][7:15]=b"high.vdc"
+other[0][7:15]=b"high.peq"
 for i in range(6):
     for j,v in enumerate(struct.pack('<HHh',500+i*200,256,512)):
         pos=56+6*i+j
@@ -92,7 +122,7 @@ assert primary==bytes(m.mem_read(0x4803a000,128))
 for i in range(5):
     assert struct.unpack('<5i',m.mem_read(gp+0x1563c+20*i,20))==reference(2,512,500+200*i,256,384000)
 writes.clear()
-for request,name in ((standard,b'test.vdc'),(extended,b'high.vdc'),(standard,b'test.vdc')):
+for request,name in ((standard,b'test.peq'),(extended,b'high.peq'),(standard,b'test.peq')):
     send(request)
     assert not writes and send(query)[7]==1 and bytes(send(reads[0])[7:15])==name
 print("PASS separate flash presets, five-band limit, 384 kHz coefficient bank and read-only mode switching")
@@ -101,7 +131,7 @@ print("PASS separate flash presets, five-band limit, 384 kHz coefficient bank an
 off,shelves,expected=js(r"""
 const {bands}=parsePeq("Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.707\nFilter 2: ON HSC Fc 7500 Hz Gain -3 dB Q 1.25\nFilter 3: ON PK Fc 3000 Hz Gain -3 dB Q 2\nFilter 4: ON HSC Fc 20 Hz Gain 12 dB Q 0.5");
 const data=packProfile("Shelves",bands,7);
-console.log(JSON.stringify([[...encode("ddc",0)],Array.from({length:5},(_,i)=>[...profilePacket(i,data)]),pcmRates.map(fs=>bands.map(b=>nativeRow(b,fs)))]))
+console.log(JSON.stringify([[...encode("peqOn",0)],Array.from({length:5},(_,i)=>[...profilePacket(i,data)]),pcmRates.map(fs=>bands.map(b=>nativeRow(b,fs)))]))
 """)
 send(extended)
 send(off)
@@ -145,7 +175,7 @@ reboot()
 assert send(query)[5:8]==[0,0,0]
 m.mem_write(0x4803a000,b't')
 reboot()
-assert send(query)[7]==1 and bytes(send(reads[0])[7:15])==b"test.vdc"
+assert send(query)[7]==1 and bytes(send(reads[0])[7:15])==b"test.peq"
 results=[]
 for name,value,write,read in cases:
     if name=='play' and value==-60:

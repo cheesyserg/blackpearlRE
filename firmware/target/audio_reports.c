@@ -163,6 +163,7 @@ extern void request_reset(void) __attribute__((noreturn));
    once, including unsupported commands, without touching any other report. */
 AT(profile_caps) static void profile_capabilities(u32 report)
 {
+    if (REG(report+56)==0x3f385042) REG(report+60)=0x01385042; /* BP8? */
     if (REG(report+48)==0x3f4c4f56) REG(report+52)=VOL_TAG;
     if (REG(report+20)==0x3f514550) REG(report+24)=0x01514550; /* PEQ? */
 }

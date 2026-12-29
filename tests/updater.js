@@ -8,13 +8,13 @@ const path=require("node:path");
 const src=readFileSync(path.join(__dirname,"../docs/index.html"),"utf8");
 const core=src.slice(src.indexOf("const PearlFirmware="),src.indexOf("const updater="));
 const hid=new EventTarget();
-const bytes=new Uint8Array(readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v17-dre.bin")));
-const digest="53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad";
-let asset={name:"Black-Pearl-0.5-v17-dre.bin",id:123,state:"uploaded",size:262144,digest:"sha256:"+digest};
+const bytes=new Uint8Array(readFileSync(path.join(__dirname,"../docs/firmware/Black-Pearl-0.5-v18-presets.bin")));
+const digest="353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222";
+let asset={name:"Black-Pearl-0.5-v18-presets.bin",id:123,state:"uploaded",size:262144,digest:"sha256:"+digest};
 let requests=[];
 const fakeFetch=async url=>{
  requests.push(url);
- if(url.endsWith("releases/latest"))return Response.json({tag_name:"v17",assets:[asset]});
+ if(url.endsWith("releases/latest"))return Response.json({tag_name:"v18",assets:[asset]});
  if(url.includes("github.io"))return new Response("",{status:404});
  return new Response(bytes);
 };
@@ -129,7 +129,7 @@ async function cleanInstallTests(image){
 }
 async function main(){
  const image=await fw.validate(bytes,digest);
- assert.equal(image.version,17);
+ assert.equal(image.version,18);
  await cleanInstallTests(image);
  for(const i of [0,32,44,56,0x1560,0xd828,0x10000,0x37020,0x3f000]){
   const bad=bytes.slice();bad[i]^=1;
@@ -157,14 +157,14 @@ async function main(){
  dev.flash[0x37000]^=1;
  dev.badCrc=true;await assert.rejects(fw.inspect(send,image),/CRC/);dev.badCrc=false;
  dev.disconnected=true;await assert.rejects(fw.inspect(send,image),/disconnected/);dev.disconnected=false;
- assert.equal((await fw.inspect(send,image)).version,17);
+ assert.equal((await fw.inspect(send,image)).version,18);
  // CPU-only updates leave some devices with a different final sector.
  // The alternate record never authorizes a write by itself.
  const tailPrefix=[7,77,101,108];
  dev.flash.set(tailPrefix,0x3f000);
  let inspected=0;
  assert.deepEqual(await fw.inspect(send,image,n=>inspected=n),
-  {version:17,sum:image.sum,matches:true,verified:true});
+  {version:18,sum:image.sum,matches:true,verified:true});
  assert.equal(inspected,fw.CPU);
  dev.flash[0x37000]^=1;
  await assert.rejects(fw.inspect(send,image),/EXT/);
@@ -203,6 +203,8 @@ async function main(){
  await assert.rejects(fw.program(send,image,()=>{}),/517/);
  assert.equal(dev.reboots,0);
  dev.mismatch=false;dev.writes=0;dev.flash[0x3c001]=123;
+ // Exercise all sixteen erase sectors used by the 32 presets.
+ for(let i=0x20000;i<0x30000;i++)dev.flash[i]=(i*17+i%251)&255;
  const tail=dev.flash.slice(fw.CPU);let pct=0;
  await fw.program(send,image,(_,n)=>{assert(n>=pct&&n<=1);pct=n});
  assert.equal(dev.writes,497);assert.equal(pct,1);

@@ -36,17 +36,11 @@ image. These tests do not measure real-time performance.
 
 ## Imported PEQ
 
-The browser translates VDC peaking sections analytically with the
-[DDCToolbox importer](https://github.com/timschneeb/DDCToolbox/blob/828a4ee8f93496b40ffe8023da4aab268659ba8d/src/utils/VdcImporter.h)
-and [bandwidth convention](https://github.com/timschneeb/DDCToolbox/blob/828a4ee8f93496b40ffe8023da4aab268659ba8d/src/model/Biquad.cpp)
-as references. It solves for the center directly, checks center and gain
-across both banks and takes Q at 48 kHz. The single fixed Q can yield a
-different response near Nyquist. Supported peaks span 20 to 20000 Hz,
-Q 26/256 to 30 and gain +/-18 dB. No shelves or arbitrary biquads.
+The editor accepts native PEQ text with peak and shelf filters.
 Estimated headroom samples the partial cascade at 2049 frequencies
 for each rate. Allow margin for transients. Native PEQ handles attenuation
 and filtering before any optional effects. Unity sections are skipped.
-Run node tests/ddc_response.js and python tests/check_reports.py.
+Run node tests/presets.js and python tests/check_reports.py.
 
 HID DSP tag version 7. Command 31 selects an option at byte 5 with a
 16-bit value at byte 8 including the report ID. Byte 6 reports whether
@@ -72,9 +66,33 @@ in erased factory padding. Flash behavior still needs hardware confirmation.
 Losing power during erase or programming may lose the preset being written.
 Changing selection or headroom writes the record again. Avoid rapid saves.
 
+## v18 preset library
+
+The 32 named snapshots are separate from the active PEQ and settings records.
+Firmware reserves offsets 0x20000 through 0x2ffff in erased factory padding,
+outside the CPU update and settings reset ranges. Four adjacent slots share
+two 4 KiB sectors. Each sector starts with a 780-byte record containing the
+32-bit BP8 version 1 tag, generation, four 192-byte payloads and FNV-1a over
+the preceding 776 bytes. The newest valid copy wins. Save writes the other
+sector. An empty group reads as zeroes. Reads never trigger a write.
+
+Including the report ID, version GET with BP8? at offset 56 returns BP8
+and version 1 at offset 60. Command 32 uses tag 0x01385042 at offset 40,
+index 128–159 at offset 5 and chunk 0–5 at offset 6. Data starts at offset
+8. SET chunk 6 commits only after six ordered chunks and a matching FNV-1a
+at offset 8. GET echoes the tag at 44. The controller verifies every byte.
+
+Each payload holds a UTF-8 byte count at 0, up to 64 name bytes at 1
+(16 Unicode code points), filter count at 65, ten 6-byte filter records
+at 66, and 19 little-endian 16-bit DSP options at 126 in command 31 order.
+Bytes 164–187 are reserved and zero. FNV-1a at 188 covers bytes 0–187.
+The browser validates before recall and uses the working profile and DSP
+protocols above. Recall is a sequence of writes. If interrupted, reconnect
+and recall again. The library remains unchanged.
+
 ## Memory
 
-The NOLOAD section at 0x128000 uses 8248 bytes in v13, including 256 for the saved
+The NOLOAD section at 0x128000 uses 10000 bytes in v18, including 256 for the saved
 and staged records and 12 for the button diagnostics. The 256 KiB
 image and CPU extent are unchanged. The existing mixed-permission linker
 warning remains for relocated SRAM. Test real-time deadlines on hardware.
@@ -124,8 +142,8 @@ unsigned count of half-dB steps from 0 to 120. Code 120 selects 0xff
 on the CS43131. A level write while linked is ignored, as is an offset
 write through legacy command 3 while independent.
 
-The 52-byte settings record reuses the previously zero DDC mirror
-at values[5]. The two PEQ records continue to own actual DDC selection.
+The 52-byte settings record reuses the previously zero PEQ mirror
+at values[5]. The two PEQ records continue to own actual PEQ selection.
 Zero restores linked mode. 81 through 121 restore independent mode
 at 80 through 120 attenuation steps. Earlier firmware may reject
 independent snapshots. Revert to Linked and apply before downgrading.
