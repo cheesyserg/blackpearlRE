@@ -138,8 +138,11 @@ and slot still match before continuing. Recall replaces the working PEQ
 and DSP settings. The named slot stays intact until you save over it.
 
 The PEQ editor shows six bands with effects, ten in Standard and five in
-Extended. Switching to or from Extended previews the new layout immediately.
-Apply and reconnect to load the other profile, or discard to keep your edits.
+Extended. Turn off Pure bypass before editing. When switching to or from
+Extended, you can edit a separate draft and use Save to slot immediately.
+A new draft starts flat with 6 dB headroom. Switching back restores your
+edits. Apply and reconnect to access the selected mode's working PEQ.
+Use Revert EQ to load that profile in place of an edited draft.
 
 Edit the name and choose Rename, or use Copy to duplicate a slot.
 Export saves a slot to JSON. Import writes a validated JSON preset to
