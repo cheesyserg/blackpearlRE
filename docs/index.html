@@ -348,7 +348,7 @@ const outputs=["Black Pearl DSP","Black Pearl Standard","Black Pearl Extended"];
 const separateOutputs=()=>demo||outputs.includes(device?.productName);
 const policies=["Effects · 96 kHz · 6 bands","Standard · 192 kHz · 10 bands","Extended · 384 kHz · 5 bands"];
 const switchingSlot=()=> (base.skip===2)!==(edit.skip===2);
-const bandLimit=()=>[6,10,5][switchingSlot()?base.skip:edit.skip]??10;
+const bandLimit=()=>[6,10,5][edit.skip]??10;
 const slotName=()=>base.skip===2?"Extended PEQ":"Standard / Effects PEQ";
 function fxLabel(k,v){
  if(v===undefined)return "—";
@@ -578,8 +578,9 @@ function renderBank(){
   option.textContent=String(i+1).padStart(2,"0")+" · "+(bankNames[i]||"Empty");
  for(const id of ["bankSlot","bankName","bankSave","bankImport","bankFile"])$(id).disabled=!ready;
  for(const id of ["bankLoad","bankRename","bankCopy","bankExport"])$(id).disabled=!ready||!filled;
+ $("bankSave").disabled||=switchingSlot();
  $("bankHint").textContent=!hasBank?"Connect a v18 DAC or try the demo to use 32 slots.":
-  (demo?"Temporary demo slots. ":"")+"Save captures the DSP settings and playback mode. Volume and DRE stay separate.";
+  (demo?"Temporary demo slots. ":"")+"Presets include PEQ, effects, Pure bypass and playback mode. Volume and DRE stay separate.";
 }
 $("bankSlot").onchange=selectSlot;
 $("bankName").oninput=e=>{
@@ -681,17 +682,20 @@ async function setPresetValue(token,k,v){
  if(await exchange(k)!==v)throw Error("Could not verify "+k+". Reconnect and check the DAC.");
  base[k]=edit[k]=v;
 }
-$("bankLoad").onclick=()=>withPreset(async(token,p,i)=>{
+let pendingRecall=null;
+$("bankLoad").onclick=()=>withPreset(recallPreset);
+async function recallPreset(token,p,i){
  const mode=p.fx.skip;
  if(changes().some(k=>!fxKeys.includes(k)))return note("Apply or discard pending device settings first.",true);
  if(!demo&&mode!==base.skip){
-  if(!confirm("This preset uses "+outputs[mode]+". Pause playback and remove headphones. Switch modes, reconnect and recall slot "+(i+1)+" again? Unsaved edits will be lost."))return;
+  if(!confirm("This preset uses "+outputs[mode]+". Pause playback and remove headphones. Switch modes and finish recalling slot "+(i+1)+" after reconnecting? Unsaved edits will be lost."))return;
   await restorePreview(token);
   edit.skip=mode;
   await persist(token);check(token);
   draftDirty=false;
+  pendingRecall={i,mode,data:packPreset(p)};
   await exchange("skip",mode);
-  closeSession();note("Reconnect to "+outputs[mode]+", check volume and recall slot "+(i+1)+" again.");
+  closeSession();note("Reconnect to "+outputs[mode]+" and check volume to finish recalling slot "+(i+1)+".");
   return;
  }
  if(!demo&&!confirm("Recall "+p.name+"? This replaces the working PEQ and effects, including unsaved changes. Pause playback and unplug headphones first."))return;
@@ -708,7 +712,19 @@ $("bankLoad").onclick=()=>withPreset(async(token,p,i)=>{
  await setPresetValue(token,"bypass",p.fx.bypass);
  if(!demo)await persist(token);
  resetEditor();note("Recalled slot "+(i+1)+" · "+p.name);
-});
+}
+async function finishRecall(token){
+ const request=pendingRecall;
+ pendingRecall=null;
+ if(!request)return;
+ const {i,mode,data}=request;
+ if(!hasBank||base.skip!==mode)return note("Playback mode differs. Preset recall cancelled.",true);
+ const current=await bankRead(token,i);
+ check(token);
+ if(data.some((v,j)=>current[j]!==v))return note("Slot contents changed. Preset recall cancelled.",true);
+ $("bankSlot").value=String(i);selectSlot();
+ await recallPreset(token,unpackPreset(current),i);
+}
 
 let suggested=null,hasFx=false,loaded=0,rate=0,profileName="",peaks=[];
 let hasShelves=false,hasVolume=false,hasDre=false,dreStatus=0,dreMask=0;
@@ -832,21 +848,24 @@ function render(){
  $("fxInfo").textContent=!active?"Connect to read the playback mode.":!hasFx?"Playback DSP requires Black Pearl DSP v7 or later.":edit.peqOn?"Custom PEQ selected.":base.skip===2?"Extended PEQ off. Playback is flat before input attenuation.":"Built-in PEQ path selected.";
  if(switchingSlot()){
   $("peqOn").disabled=$("headroom").disabled=true;
-  $("fxInfo").textContent="Apply and reconnect to switch working profiles.";
+  $("fxInfo").textContent="";
  }
  if(edit.peqOn!==base.peqOn||edit.headroom!==base.headroom)$("skip").disabled=$("extended").disabled=true;
- $("fxInfo").hidden=bypassed;
+ $("fxInfo").hidden=bypassed||switchingSlot();
  $("liveHint").hidden=!hasBank||bypassed;
  if(bypassed){
   $("peqOn").disabled=$("headroom").disabled=true;
   $("peqOn").checked=false;
  }
- $("translated").hidden=!loaded;
+ $("translated").hidden=!loaded||switchingSlot();
  const limit=bandLimit();
  let used=0;
  $("bandList").textContent=loaded?describe(peaks).split("\n").map((line,i)=>line+(peaks[i]?.gain&&++used>limit?"   (skipped)":"")).join("\n"):"";
  $("profileInfo").textContent=(hasFx?slotName()+" · ":"")+(loaded?profileName+" · "+peaks.length+" bands · "+(bypassed?"PEQ bypassed":base.peqOn?"PEQ on":"PEQ off"):"No profile saved");
- if(!bypassed){
+ if(switchingSlot()){
+  $("profileInfo").textContent=policies[edit.skip]+" · Separate working profile";
+  $("peqOn").checked=false;
+ }else if(!bypassed){
   $("profileInfo").textContent+=base.peqOn?" · Switch Use PEQ off and apply before replacing.":dirty?" · Apply or discard changes before loading.":"";
   if(loaded&&peaks.filter(b=>b.gain).length>limit)$("profileInfo").textContent+=" · This mode uses the first "+limit+" active bands. The rest stay saved.";
   if(suggested!==null)$("profileInfo").textContent+=" · Estimated headroom "+suggested+" dB"+(edit.headroom<suggested?" · Possible clipping":"");
@@ -1033,11 +1052,13 @@ $("connect").onclick=()=>{
   await dev.open();check(token);
   dev.addEventListener("inputreport",onInput);
   await readAll(token);
+  await finishRecall(token);
  });
 };
 if(navigator.hid)navigator.hid.addEventListener("disconnect",e=>{if(e.device===device)closeSession()});
 $("demo").onclick=()=>{
  if(demo)return discardPreview(closeSession);
+ pendingRecall=null;
  loaded=0;peaks=[];profileName="";suggested=null;
  demoSlots=[];hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
@@ -1080,6 +1101,7 @@ $("apply").onclick=()=>{
    check(token);note("Applying "+k+"…");
    await exchange(k,edit[k]);
    if(!demo&&k==="skip"){
+    draftDirty=false;
     closeSession();
     note("Startup mode saved. Select "+nextOutput+" in Windows, check its volume, then click Connect DAC.");
     return;
@@ -1128,8 +1150,13 @@ function resetEditor(){
 }
 function drawEditor(){
  const rack=$("bands");
+ // The other working profile is only readable after USB reattachment.
+ // Preview its layout without editing or relabelling the current draft.
+ const preview=switchingSlot();
+ rack.dataset.preview=preview?String(bandLimit()):"";
  rack.replaceChildren();
- draft.forEach((b,i)=>{
+ const bands=preview?Array(bandLimit()).fill(null):draft;
+ bands.forEach((b,i)=>{
   const strip=document.createElement("div");
   strip.className="strip";
   strip.innerHTML='<select aria-label="Band '+(i+1)+' filter type"><option value="PK">PK</option><option value="LSQ">LSQ</option><option value="HSQ">HSQ</option></select><input type="number" min="20" max="20000" step="1">'+
@@ -1137,6 +1164,13 @@ function drawEditor(){
     '<input type="number" min="-18" max="18" step="any"><input type="number" min=".1" max="30" step="any">';
   const [hz,fader,gain,q]=strip.querySelectorAll("input");
   const type=strip.querySelector("select");
+  if(preview){
+   type.selectedIndex=-1;
+   hz.placeholder=gain.placeholder=q.placeholder="—";
+   strip.setAttribute("aria-label","Band "+(i+1)+" pending mode change");
+   rack.append(strip);
+   return;
+  }
   type.title="PK = Peak, LSQ = Low shelf, HSQ = High shelf";
   type.value=b.type||"PK";
   type.onchange=()=>{
@@ -1185,7 +1219,9 @@ function showBands(limit,active){
 }
 function editorState(){
  const limit=bandLimit(),active=draft.filter(b=>b.gain);
- const bypassed=eqBypassed(),locked=busy||bypassed;
+ const preview=switchingSlot(),rack=$("bands");
+ if(rack.dataset.preview!==(preview?String(limit):""))return drawEditor();
+ const bypassed=eqBypassed(),locked=busy||bypassed||preview;
  const ready=!locked&&hasFx&&base.play!==undefined&&!changes().length&&!base.peqOn;
  for(const el of document.querySelectorAll(".channels input,.channels select,.channels button"))el.disabled=locked;
  $("peqFile").disabled=$("loadPeq").disabled=$("sort").disabled=$("reset").disabled=locked;
@@ -1193,12 +1229,15 @@ function editorState(){
  const blocked=shelves&&!hasShelves;
  $("saveEq").disabled=!ready||!draftDirty||blocked||tooLoud;
  $("restoreEq").disabled=locked||!draftDirty;
- $("curveName").textContent=draftDirty?"Edited preset":profileName||"Flat";
- const label=bypassed?(base.bypass?"Pure bypass active":"Pure bypass preview"):"PEQ response";
+ $("export").textContent=preview?"Export current EQ":"Export EQ";
+ $("curveName").textContent=preview?"Pending mode change":draftDirty?"Edited preset":profileName||"Flat";
+ const label=preview?"Waiting for profile":bypassed?(base.bypass?"Pure bypass active":"Pure bypass preview"):"PEQ response";
  $("responseLabel").textContent=label;
- graph.setAttribute("aria-label",bypassed?label+" · Flat at 0 dB":"Estimated PEQ magnitude response before attenuation");
+ graph.setAttribute("aria-label",preview?label:bypassed?label+" · Flat at 0 dB":"Estimated PEQ magnitude response before attenuation");
  $("probe").hidden=true;
- if(bypassed){
+ if(preview){
+  $("editorHint").textContent=demo?"Apply to load this profile, or discard to return to your edits.":"Apply and reconnect to load this profile, or discard to return to your edits.";
+ }else if(bypassed){
   $("editorHint").textContent=!base.bypass?"Apply to bypass PEQ and effects, or discard to resume editing.":
    !edit.bypass?"Apply to turn off Pure bypass.":"Turn off Pure bypass and apply to edit PEQ.";
  }else $("editorHint").textContent=(draftDirty?"Unsaved edits. ":"")+
@@ -1206,9 +1245,10 @@ function editorState(){
  (tooLoud?"Shelf boost is limited to +12 dB. ":"")+
  (blocked?"Saving shelves requires v16. Peak filters work on v15. ":"")+
  (base.peqOn?"Turn off Use PEQ and apply before using Save PEQ.":!hasFx?"Preview before attenuation. Edit offline or connect to save.":changes().length?"Apply or discard device changes before saving PEQ.":"Save PEQ replaces the working profile. Enable Use PEQ and apply to listen.");
- $("padNumber").textContent=$("padEdit").value;
+ $("padNumber").textContent=preview?"—":$("padEdit").value;
  $("padEdit").style.setProperty("--fill",100*Number($("padEdit").value)/18+"%");
- showBands(limit,active);
+ if(preview)rack.style.setProperty("--count",limit);
+ else showBands(limit,active);
  paint();
 }
 function paint(){
@@ -1252,6 +1292,7 @@ function paint(){
    ctx.fillStyle=major?"#3a4553":"#788393";ctx.fillText(hzText(f)+(f===lo||f===hi?" Hz":""),X,h-9);last=X;
   }
  }
+ if(switchingSlot()){plot=null;$("peak").textContent="";return}
  ctx.save();ctx.beginPath();ctx.rect(x0,15,x1-x0,h-42);ctx.clip();
  const path=new Path2D();let max=-Infinity;
  for(let X=x0;X<=x1;X++){

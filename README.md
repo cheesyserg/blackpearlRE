@@ -16,8 +16,13 @@ effects, bypass switches and playback mode. Edited bands enable PEQ on
 recall. Saving leaves playback unchanged. Volume and DRE stay independent.
 
 Unplug headphones before Recall. If the mode changes, reconnect, check
-volume and click Recall again. Recall replaces the working PEQ and DSP
-settings. The named slot stays intact until you save over it.
+volume and confirm the recall prompt. Pearl Control checks that the mode
+and slot still match before continuing. Recall replaces the working PEQ
+and DSP settings. The named slot stays intact until you save over it.
+
+The PEQ editor shows six bands with effects, ten in Standard and five in
+Extended. Switching to or from Extended previews the new layout immediately.
+Apply and reconnect to load the other profile, or discard to keep your edits.
 
 Edit the name and choose Rename, or use Copy to duplicate a slot.
 Export saves a slot to JSON. Import writes a validated JSON preset to

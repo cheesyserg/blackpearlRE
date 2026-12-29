@@ -18,6 +18,11 @@ async function tests(){
   assert(visibleBands().length===6&&draft.length===10,"six DSP faders, ten stored");
   $("discard").click();
   assert(visibleBands().length===10&&JSON.stringify(draft)===originalDraft,"restore Standard draft");
+  $("extended").click();
+  assert(visibleBands().length===5&&$("saveEq").disabled&&$("bankSave").disabled,"five Extended columns before Apply");
+  assert(visibleBands().every(el=>el.querySelector("input").disabled)&&!plot,"no stale curve while switching");
+  $("discard").click();
+  assert(visibleBands().length===10&&JSON.stringify(draft)===originalDraft,"discard preserves original draft");
   const fader=$("bands").querySelector('input[type=range]');
   fader.value=4.5;fader.dispatchEvent(new Event("input"));
   assert(draft[0].gain===1152&&!$("saveEq").disabled,"EQ edit");
@@ -202,7 +207,9 @@ async function tests(){
   $("connect").click();await wait();
   assert(profileName==="Custom PEQ"&&$("profileInfo").textContent.includes("PEQ on"),"PEQ reconnect");
   assert(base.skip===1&&base.peqOn===1&&$("ratePolicy").textContent.includes("192")&&!$("extended").disabled,"rate selection");
-  $("extended").click();$("apply").click();await wait();
+  $("extended").click();
+  assert(visibleBands().length===5,"immediate Extended layout");
+  $("apply").click();await wait();
   assert(!device&&fx[18]===2&&$("message").textContent.includes("Black Pearl Extended"),"extended rate handoff");
   dev.productName="Black Pearl Extended";
   $("connect").click();await wait();
@@ -216,10 +223,12 @@ async function tests(){
   $("saveEq").click();await wait();
   assert(peaks.length===5&&peaks[0].hz===300&&peaks[4].hz===1100,"extended import "+$("message").textContent);
   $("extended").click();
+  assert(visibleBands().length===bandLimit(),"preview both directions");
   if(edit.skip<base.skip)assert($("ratePolicy").textContent.includes("Black Pearl Standard")&&!$("winAudio").hidden,"Windows format warning");
   $("apply").click();await wait();$("connect").click();await wait();
   assert(profileName==="Custom PEQ"&&base.peqOn===1,"preserved standard");
   $("extended").click();
+  assert(visibleBands().length===bandLimit(),"preview both directions");
   if(edit.skip<base.skip)assert($("ratePolicy").textContent.includes("Black Pearl Standard")&&!$("winAudio").hidden,"Windows format warning");
   $("apply").click();await wait();$("connect").click();await wait();
   assert(profileName==="Custom PEQ"&&peaks.length===5,"preserved extended");
@@ -271,6 +280,22 @@ async function tests(){
   assert((await (await fetch(download)).json()).bands.length===5,"export JSON");
   $("bankLoad").click();await wait();
   assert(base.bypass===1&&base.dacLevel===-50.5&&peaks.length===5&&$("message").textContent.includes("Recalled"),"HID recall "+$("message").textContent);
+  const standardPreset=unpackPreset(library[31]);
+  standardPreset.fx.skip=0;standardPreset.fx.bypass=0;
+  standardPreset.name="Effects";
+  library[30]=packPreset(standardPreset);
+  $("refresh").click();await wait();
+  $("bankSlot").value="30";selectSlot();
+  $("bankLoad").click();await wait();
+  assert(!device&&fx[18]===0&&pendingRecall,"preset triggers mode switch");
+  dev.productName="Black Pearl DSP";
+  $("connect").click();await wait();
+  assert(!pendingRecall&&!base.bypass&&!$("skip").checked&&!$("extended").checked&&visibleBands().length===6&&profileName==="Effects","resume DSP recall "+$("message").textContent);
+  $("bankSlot").value="31";selectSlot();
+  $("bankLoad").click();await wait();
+  dev.productName="Black Pearl Extended";
+  $("connect").click();await wait();
+  assert(base.bypass&&$("skip").checked&&$("extended").checked&&visibleBands().length===5&&!pendingRecall,"restore bypass and Extended "+$("message").textContent);
   $("connect").click();assert(!device,"close");
   document.title="PASS demo + HID simulation + codec. Native WebHID "+hid;
  }catch(e){document.title="FAIL "+e.message}
