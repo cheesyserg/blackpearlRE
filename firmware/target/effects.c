@@ -238,9 +238,22 @@ AT(empty_pad) static void remember_pad(u32 i,u32 v)
 {
     if(i==PAD && !fx.loaded) fx.pad[fx.option[SKIP]==2]=v;
 }
+/* Keep the DSP flash image independent of a live bypass audition. */
+static volatile u8 bypass_override BANK(preview_state)=0;
+AT(bypass_live) u32 bypass_live(void)
+{
+    u32 value=bypass_override;
+    return value ? value-1 : fx.option[BYPASS];
+}
+AT(bypass_preview) void bypass_preview(u32 value)
+{
+    bypass_override=value==fx.option[BYPASS] ? 0 : value+1;
+    fx.dirty=1;
+}
 AT(fx_set) static void set_option(u32 i,u32 v)
 {
     if(!allowed(i,v)) return;
+    if (i==BYPASS) bypass_override=0;
     remember_pad(i,v);
     if(i==PEQ_ON || (i==PAD && fx.loaded)) { change_profile(i,v); return; }
     if(i==SKIP && v!=fx.option[SKIP]) { change_rates(v); return; }
@@ -449,7 +462,7 @@ AT(fx_path) void effects_pcm(u32 p,u32 count)
 {
     u32 hz=RATE;
     if(fx.dirty || fx.rate!=hz) clear_filters(hz);
-    if(fx.option[BYPASS]) return;
+    if(bypass_live()) return;
     u32 n=count>>1;
     int extra=!fx.option[SKIP] && hz<=96000 && (fx.option[TUBE]|fx.option[BASS_ON]|fx.option[CROSS]|fx.option[DIFF_ON]|fx.option[ANALOG]);
     if(BYTE(GP(-0x737))) stock_pcm(p,count);

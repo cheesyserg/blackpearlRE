@@ -39,12 +39,13 @@ def call(entry,*args):
     m.emu_start(address(entry),0x9800,count=300000)
     assert m.reg_read(UC_RISCV_REG_PC)==0x9800,hex(m.reg_read(UC_RISCV_REG_PC))
 
-def report(value=None,tag=0x01455244):
+def report(value=None,tag=0x01455244,preview=False):
     p,ctx=0x122000,0x121000
     put(m,ctx,2)
     put(m,ctx+4,p)
     m.mem_write(p,bytes([75,128 if value is None else 1,30,1,value or 0])+bytes(59))
     put(m,p+12,tag)
+    if preview: put(m,p+28,0x01565250)
     call(0x17ea8,0x120000,ctx)
     if value is None:
         assert get(m,p+16)==0x01455244
@@ -61,6 +62,14 @@ restore=next(int(line.split()[0],16) for line in (target/'firmware.map').read_te
              if line.split()[-1:]==['dre_restore'])
 call(restore-0x48000000,2)  # Legacy saved On falls back to Stock.
 assert report()==(0,0,0) and init()==(0xa0,0x55) and not writes
+report(1,preview=True)
+assert report(preview=True)[0]==1 and report()[0]==0
+assert init()==(0xa0,0x54)
+report(0,preview=True)
+assert init()==(0xa0,0x55) and report()[0]==0
+print("PASS preview and restore DRE on both chips without committing")
+call(restore-0x48000000,0)
+writes.clear()
 report(1,0)
 report(3)
 report(2)  # Removed forced-On request
@@ -134,6 +143,8 @@ def preview_option(index,value):
     put(m,p+28,0x01565250)
     call(0x17ea8,0x120000,ctx)
 
+m.mem_write(gp+0x15f4f,bytes([1]))
+preview_option(2,0)
 preview_option(0,2)
 preview_option(1,0)
 init()
@@ -141,6 +152,7 @@ for chip in chips.values():
     assert chip[0x90000]==0x82 and chip[0xb0000]==6
 record=0x123000
 call(ram_offset+0x4a50,gp+0x15f40,record)
+assert m.mem_read(record+19,1)[0]==1
 assert m.mem_read(record+14,1)[0]==4 and m.mem_read(record+22,1)[0]==1
 preview_option(0,4)
 preview_option(1,1)

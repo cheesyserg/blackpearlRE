@@ -14,11 +14,28 @@ AT(vol_refresh) void refresh_volume(void)
     set_levels(0,1);
 }
 
+static volatile u8 level_override __attribute__((section(".preview_state")))=0;
+AT(level_live) int live_level(void)
+{
+    return level_override ? level_override : dac_level;
+}
+AT(level_preview) void preview_level(u32 value)
+{
+    if(dac_level && value<=120) {
+        value++;
+        level_override=value==dac_level ? 0 : value;
+        u32 pending=GP(0x15410);
+        u8 previous=BYTE(pending);
+        refresh_volume();
+        if(previous!=1) BYTE(pending)=2; /* Don't schedule a board write. */
+    }
+}
+
 /* The runtime driver uses 0xff at the bottom step. Use the same code
    at startup. Each converter retains its own trim in either stream mode. */
 AT(vol_code) int direct_code(int trim)
 {
-    int steps=dac_level-1;
+    int steps=live_level()-1;
     if(steps>=120) return 255;
     steps-=trim/128;
     return steps>=120 || host_mute ? 255 : steps<0 ? 0 : steps;
@@ -26,8 +43,9 @@ AT(vol_code) int direct_code(int trim)
 
 AT(vol_step) void volume_step(int direction)
 {
-    int next=dac_level-direction;
+    int next=live_level()-direction;
     if(next>=1 && next<=121) {
+        level_override=0;
         dac_level=next;
         refresh_volume();
     }
@@ -36,8 +54,9 @@ AT(vol_step) void volume_step(int direction)
 /* Limit the linked offset to avoid raising either channel on relink. */
 AT(vol_relink) static void link_host(int bias,int offset,int louder)
 {
-    int limit=-(dac_level-1)*128-louder-bias;
+    int limit=-(live_level()-1)*128-louder-bias;
     if(offset>limit) HALF(CFG+10)=limit;
+    level_override=0;
     dac_level=0;
 }
 /* Begin at -50 dB or the quieter linked level, whichever is lower. */
@@ -73,6 +92,7 @@ AT(vol_report) void volume_report(u32 packet,u32 p,u32 direction)
     } else if(direction==1) {
         if(!sub && v<=1) select_volume(v);
         if(sub && dac_level && v<=120) {
+            level_override=0;
             dac_level=v+1;
             refresh_volume();
         }

@@ -73,11 +73,25 @@ AT(dre_report) void dre_suspend(void)
     }
 }
 
+/* Only an ordinary command 30 updates the preference serialized by DSP save.
+   The effective choice remains independent during a tagged RAM preview. */
+static volatile u8 preference __attribute__((section(".preview_state")))=0;
+AT(dre_select) static int select_dre(u32 request,u32 preview)
+{
+    if (!preview) {
+        u32 committing=preference!=dre.choice && request==dre.choice;
+        preference=request;
+        if (committing) return 0;
+    }
+    return 1;
+}
 AT(dre_report) void dre_report(u32 packet,u32 p,u32 direction)
 {
+    u32 preview=REG(p+28)==0x01565250;
     if (direction==1) {
         u32 request=BYTE(p+4);
         if (request>DISABLED || REG(p+12)!=0x01455244) return;
+        if (!select_dre(request,preview)) return;
         dre.choice=request;
         dre.mask=0;
         dre.status=(request || dre.saved) ? PENDING : DEFAULTS;
@@ -90,7 +104,7 @@ AT(dre_report) void dre_report(u32 packet,u32 p,u32 direction)
         }
     } else if (direction==128) {
         BYTE(p+3)=3;
-        BYTE(p+4)=dre.choice;
+        BYTE(p+4)=preview ? dre.choice : preference;
         BYTE(p+5)=dre.status;
         BYTE(p+6)=dre.mask;
         REG(p+16)=0x01455244;
@@ -98,12 +112,12 @@ AT(dre_report) void dre_report(u32 packet,u32 p,u32 direction)
     }
 }
 
-AT(dre_prefs) u32 dre_choice(void) { return dre.choice; }
+AT(dre_prefs) u32 dre_choice(void) { return preference; }
 AT(dre_prefs) void dre_restore(u32 choice)
 {
     /* Older profiles stored 2 for forced On. Keep the rest of the profile. */
     if (choice!=DISABLED) choice=STOCK;
-    dre.choice=choice;
+    preference=dre.choice=choice;
     dre.status=choice?PENDING:DEFAULTS;
     dre.saved=dre.mask=0;
 }

@@ -1,5 +1,5 @@
 """Exercise the web app's actual JavaScript codec against the compiled RV32 service."""
-import json,sys,subprocess,shutil
+import re,json,sys,subprocess,shutil
 from pathlib import Path
 root=Path(__file__).resolve().parent
 sys.path.insert(0,str(root.parent/'firmware'/'target'))
@@ -50,9 +50,10 @@ def program(m,pc,size,arg):
     writes.append(off)
     m.mem_write(0x48000000+off,bytes(m.mem_read(src,n)))
 m.hook_add(UC_HOOK_CODE,program,begin=0x82200,end=0x82200)
+assert version[35:39]==[76,69,68,1]
 assert version[31:35]==[80,82,86,1]
 preview_cases=js("""
-console.log(JSON.stringify([["filter",4],["mode",1]].map(([k,v])=>[
+console.log(JSON.stringify([["filter",4],["mode",1],["led",0]].map(([k,v])=>[
  [...boardPacket(k,v)],[...boardPacket(k)],[...encode(k)],[...encode(k,v)]
 ])))
 """)
@@ -62,7 +63,7 @@ for i,(preview,read,normal,commit) in enumerate(preview_cases):
     response=send(read)
     assert response[31:35]==[80,82,86,1] and response[3]==preview[3]
     assert send(normal)[3]==before and not writes
-    for offset,val in [(3,5 if not i else 2),(4,2),(27,0)]:
+    for offset,val in [(3,5 if not i else 2),(4,255),(27,0)]:
         bad=preview.copy()
         bad[3]=0
         bad[offset]=val
@@ -70,7 +71,7 @@ for i,(preview,read,normal,commit) in enumerate(preview_cases):
         assert send(read)[3]==preview[3] and not writes
     send(commit)
     assert send(normal)[3]==commit[3] and send(read)[3]==preview[3]
-print("PASS device preview negotiation, bounds and explicit filter/amp commit")
+print("PASS device preview negotiation, bounds and explicit filter/amp/LED commit")
 assert version[59:63]==[66,80,56,1]
 bank=js("""
 const fx=Object.fromEntries(fxKeys.map(k=>[k,fields[k][1]]));
@@ -223,7 +224,11 @@ def value(data):
     return int.from_bytes(bytes(send(data)[7:9]),'little')
 def cold_start():
     image=(root.parent/'firmware/target/black-pearl-hybrid.bin').read_bytes()
-    for pc,n in ((0x33c8,8),(0x3ce8,0x144)):
+    layout=(root.parent/'firmware/target/firmware.map').read_text()
+    sections=re.findall(r'^ \.(?:dre_state|vol_state|fx_state|preview_state)\s+0x(\w+)\s+0x(\w+)',layout,re.M)
+    assert len(sections)>=6
+    for addr,size in sections:
+        pc,n=int(addr,16),int(size,16)
         m.mem_write(pc,image[0xf948+pc:0xf948+pc+n])
     put(m,gp+0x15f64+80,6<<16)
     m.reg_write(UC_RISCV_REG_RA,0x9800)
@@ -248,6 +253,13 @@ for i,(write,read) in enumerate(controls):
         assert send(read)[7:9]==write[7:9]
         assert not writes, "RAM preview unexpectedly wrote flash"
 print("PASS live DSP edits verified in RAM without flash writes")
+temp=js("""
+console.log(JSON.stringify(["dre","bypass","dacLevel"].map((k,i)=>[[...boardPacket(k,[1,0,-57][i])],[...boardPacket(k)]])))
+""")
+for i in (0,1):
+    send(temp[i][0])
+    assert send(temp[i][1])[3]==temp[i][0][3] and not writes
+assert send(dre_read)[3]==0 and send(controls[0][1])[7]==1
 send(dre_off)
 send(saves[0])
 assert value(receipt)==6 and writes==[0x3c000],writes
@@ -257,6 +269,8 @@ verify_shelves()
 assert m.mem_read(gp+0x15f64+82,2)==bytes([8,0])
 for i,(write,read) in enumerate(controls):
     if i not in (5,13):assert send(read)[7:9]==write[7:9],i
+send(js('console.log(JSON.stringify([...boardPacket("dre",0)]))'))
+assert send(temp[0][1])[3]==0 and send(dre_read)[3]==1
 send(saves[1])
 assert value(receipt)==10 and writes==[0x3c000]
 send(dre_stock)
@@ -283,6 +297,8 @@ cold_start()
 assert send(get_mode)[3]==1 and send(get_level)[3]==80
 level[3]=115
 send(level)
+send(temp[2][0])
+assert send(temp[2][1])[3]==114 and send(get_level)[3]==115
 send(saves[1])
 send(mode_off)
 cold_start()

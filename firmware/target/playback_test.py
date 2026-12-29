@@ -326,6 +326,14 @@ class Playback(unittest.TestCase):
         self.assertEqual(levels(),(111,113))  # -55 dB plus trim
         report(1,80)
         report(1,121)
+        m.mem_write(ctrl+32,bytes([0]))
+        self.call('preview_level', 90)
+        self.assertEqual(levels(),(91,93))
+        self.assertEqual(m.mem_read(ctrl+32,1),b'\x02')
+        self.assertEqual(m.mem_read(SYMBOL['dac_level'],1)[0],81)
+        self.call('preview_level',120)
+        self.assertEqual(levels(),(255,255))
+        self.call('preview_level',80)
         self.assertEqual(levels(),(81,83))
         for version in (1,2):
             for value, payload in [(0x201,0xf000),(0x202,0xfd00),(0x100,1),(0x100,0)]:

@@ -46,10 +46,39 @@ AT(preview_read) static void preview_read(u32 packet,u32 p,u32 i)
     REG(p+32)=PREVIEW_TAG;
     send_block(packet,p,64);
 }
+volatile u8 led_override __attribute__((section(".preview_state")))=0;
+extern u32 bypass_live(void);
+extern void bypass_preview(u32 value);
+extern int live_level(void);
+extern void preview_level(u32);
+AT(toggle_write) static void preview_write(u32 i,u32 value)
+{
+    if(i==4) return preview_level(value);
+    if(value>1) return;
+    if(i==3) return bypass_preview(value);
+    led_override=value==BYTE(BOARD+15) ? 0 : value+1;
+}
+AT(toggle_read) static u32 preview_value(u32 i)
+{
+    if(i==4) return live_level()-1;
+    if(i==3) return bypass_live();
+    return led_override ? led_override-1 : BYTE(BOARD+15);
+}
+AT(led_preview) static void preview_toggle(u32 packet,u32 p,u32 direction)
+{
+    u32 i=BYTE(p+5);
+    if(direction==1) return preview_write(i,BYTE(p+4));
+    if(direction!=128) return;
+    BYTE(p+4)=preview_value(i);
+    REG(p+32)=PREVIEW_TAG;
+    send_block(packet,p,64);
+}
 AT(preview_report) static void preview_report(u32 packet,u32 p,u32 direction)
 {
     u32 i=BYTE(p+5),value=BYTE(p+4);
-    if(i>1 || REG(p+28)!=PREVIEW_TAG) return;
+    if(REG(p+28)!=PREVIEW_TAG) return;
+    if(i>=2 && i<=4) return preview_toggle(packet,p,direction);
+    if(i>1) return;
     if(direction==128) preview_read(packet,p,i);
     else if(direction==1 && value<=(i?1:4)) playback_change(i,value,0);
 }
@@ -136,7 +165,7 @@ AT(set_audio) void set_audio(u32 p)
         break;
     }
     case 23:
-        preview[0]=preview[1]=0;
+        led_override=preview[0]=preview[1]=0;
         BYTE(BOARD+30)=1; BYTE(BOARD+29)=1; BYTE(BOARD+10)=0;
         restart_audio();
         HALF(FMT+196)=0; HALF(FMT+194)=0;
@@ -144,7 +173,7 @@ AT(set_audio) void set_audio(u32 p)
         HALF(BOARD+31)=0; HALF(BOARD+25)=0;
         BYTE(GP(0x1541c))=1; BYTE(BOARD+24)=1;
         break;
-    case 24: BYTE(BOARD+15)=v; break;
+    case 24: if(v>1) return; BYTE(BOARD+15)=v; led_override=0; break;
     case 25:
         BYTE(GP(0x1541c))=v;
         REG(PLAY)=2; BYTE(PLAY+40)=0;
@@ -201,7 +230,7 @@ extern void request_reset(void) __attribute__((noreturn));
    once, including unsupported commands, without touching any other report. */
 AT(profile_caps) static void profile_capabilities(u32 report)
 {
-    if (REG(report+28)==0x3f565250) REG(report+32)=PREVIEW_TAG; /* PRV? */
+    if (REG(report+28)==0x3f565250) { REG(report+32)=PREVIEW_TAG; REG(report+36)=0x0144454c; } /* PRV? */
     if (REG(report+56)==0x3f385042) REG(report+60)=0x01385042; /* BP8? */
     if (REG(report+48)==0x3f4c4f56) REG(report+52)=VOL_TAG;
     if (REG(report+20)==0x3f514550) REG(report+24)=0x01514550; /* PEQ? */

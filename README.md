@@ -14,6 +14,8 @@ Pause playback and unplug headphones before changing topology. Under **Device**,
 
 The current v19 preview uses normal idle power behavior. It ignores the standby setting from earlier previews. When PCM playback restarts, a short silent lead-in gives the output time to settle while the first audio samples stay buffered. The effects fades are unchanged. The startup queue is finite, and timing and analog output still need testing on real hardware.
 
+The latest v19 preview also applies **Status LED**, **DRE**, **Pure bypass** and the **Independent volume** slider in RAM. Enable Independent volume and apply the mode first. Lower the level before switching bypass or DRE. DRE may briefly restart PCM and waits for PCM playback if the DAC is idle. **Apply changes** saves the choices and **Discard** restores the prior values. Earlier builds keep their original controls.
+
 During a drag, Pearl Control combines repeated preview changes and verifies one HID request at a time. PEQ faders update the browser graph locally and send no HID reports while moving.
 
 | PCM filter | Response |
@@ -61,7 +63,7 @@ settings or Discard to restore the previous values. Read settings and
 Disconnect also undo previews. If you force-close the page, the preview
 may remain audible until the DAC loses power.
 
-PEQ, headroom, volume, bypass and USB mode still use explicit controls.
+PEQ, headroom, linked volume, routing and USB mode still use explicit controls.
 Save to slot stores a named snapshot separately from startup settings.
 
 ## Updating firmware
@@ -106,7 +108,7 @@ In Independent mode the DAC buttons and controller adjust both CS43131s in 0.5 d
 
 The initial independent level is −50 dB or the quieter linked channel before trims, whichever is lower. The bottom step selects the codec's 0xff attenuation code. Returning to Linked can lower the playback offset to avoid a level jump. Read settings to see changes made with the buttons.
 
-Applying independent settings saves the mode and current level in the existing DSP snapshot. The startup level is limited to −40 dB or quieter. Buttons alone do not write flash. A later DSP save also snapshots the live level. A full reflash can erase settings.
+Applying independent settings saves the mode and current level in the existing DSP snapshot. The startup level is limited to −40 dB or quieter. Buttons alone do not write flash. A later DSP save includes physical button changes but excludes an uncommitted slider preview. A full reflash can erase settings.
 
 ### Editing a preset
 
@@ -176,7 +178,7 @@ The output is a 262,144-byte image. Only the sealed BIN is intended for the upda
 
 | Firmware image | SHA-256 |
 | --- | --- |
-| `Black-Pearl-0.5-v19-preview.bin` | `6ff77014b95f1950fa4b95841c14f9e766d511f8b46199be62d174ab79b91f23` |
+| `Black-Pearl-0.5-v19-preview.bin` | `3deb0aaeaae3c640a99c53484f698f8fadf28caf50cc2a2afd3afdd2e788fdf3` |
 | `Black-Pearl-0.5-v18-presets.bin` | `353a8750d74aab77a79e0f16cd09d9111c8d8b09343ada8ffcd1b7917fcf0222` |
 | `Black-Pearl-0.5-v17-dre.bin` | `53cd3a73ad8be337eefe51a4f73838b71fb64c51322a9cb6843f9720bdda54ad` |
 | `Black-Pearl-0.5-v16-shelves.bin` | `647f883b95919b8cf50fc2f7e06342361f274d9a8ec865c971153440b49ac311` |

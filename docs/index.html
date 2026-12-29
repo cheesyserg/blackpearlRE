@@ -211,7 +211,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 <div class="pad"><label class="row" for="headroom">Saved headroom<output id="headroomVal">—</output></label><input type="range" min="0" max="18" step="1" id="headroom" disabled></div></div>
 <section id="effects" class="settings">
 <div class="row"><h1>Effects</h1><div class="tag" id="fxRate"></div></div>
-<div class="settingsGrid"><div><label class="row line"><span><strong>Pure bypass</strong><br><small>Disables PEQ and effects. DAC volume and DRE stay active.</small></span><input id="bypass" type="checkbox" class="toggle" disabled></label>
+<div class="settingsGrid"><div><label class="row line"><span><strong>Pure bypass</strong><br><small>Disables PEQ and effects. Lower volume before switching.</small></span><input id="bypass" type="checkbox" class="toggle" disabled></label>
 <label class="row line"><span><strong id="skipTitle">Bypass effects</strong><br><small id="skipHint">Turns off effects only. PEQ remains available.</small></span><input id="skip" type="checkbox" class="toggle" disabled></label>
 <label class="row line"><span><strong>Extended sample rate mode</strong><br><small id="extendedHint"></small></span><input id="extended" type="checkbox" class="toggle" disabled></label>
 <p class="hint" id="ratePolicy" aria-live="polite"></p>
@@ -277,7 +277,7 @@ footer .actions{margin:0;width:100%}footer button{flex:1}
 </div>
 <p class="hint" id="ampHelp">Class AB uses fixed supply rails. Class H adjusts them with the signal. Pause playback and unplug headphones before switching.</p>
 <div class="row" style="flex-wrap:wrap"><div><h2>Dynamic range enhancement</h2>
-<small>Experimental · PCM playback only</small></div>
+<small>Experimental · PCM only · Lower volume before switching</small></div>
 <div id="dre" class="filters" style="margin:0;min-width:220px" role="group" aria-label="DRE">
 <button value="0">Stock</button><button value="1">DRE Off</button></div></div>
 <p class="hint" id="dreResult" aria-live="polite"></p>
@@ -516,12 +516,15 @@ function encode(k,v){
  return data;
 }
 const previewTag=0x01565250;
-const boardKey=k=>k==="filter"||k==="mode";
+const previewFields=["filter","mode","led","bypass","dacLevel","dre"];
+const boardKey=k=>previewFields.includes(k);
 function boardPacket(k,v){
  if(!boardKey(k)||v!==undefined&&!valid(k,v))throw Error("Invalid device preview.");
- const a=new Uint8Array(63);
- a[0]=v===undefined?128:1;a[1]=35;a[2]=2;a[4]=Number(k==="mode");
- if(v!==undefined)a[3]=v-Number(k==="filter");
+ const a=k==="dre"?encode(k,v):new Uint8Array(63);
+ if(k!=="dre"){
+  a[0]=v===undefined?128:1;a[1]=35;a[2]=2;a[4]=previewFields.indexOf(k);
+  if(v!==undefined)a[3]=k==="dacLevel"?-2*v:v-Number(k==="filter");
+ }
  new DataView(a.buffer).setUint32(27,previewTag,true);
  return a;
 }
@@ -586,7 +589,7 @@ function bankPacket(slot,chunk,data){
 }
 let device=null,pending=null,session=0,busy=false,demo=false,base={},edit={},simulation={};
 let demoSlots=[];
-let hasPreview=false,hasBank=false,bankNames=[],demoBank=[];
+let hasExtendedPreview=false,hasPreview=false,hasBank=false,bankNames=[],demoBank=[];
 const slotIndex=()=>Number($("bankSlot").value);
 for(let i=0;i<32;i++)$("bankSlot").add(new Option("",String(i)));
 function selectSlot(){
@@ -764,7 +767,7 @@ function dreLabel(){
  if(demo)return "Demo only · both DACs simulated.";
  if(!device)return "Connect to check for DRE support.";
  if(!hasDre)return "DRE requires the Black Pearl DRE firmware.";
- if(edit.dre!==base.dre)return "Pending change to both DACs. Lower volume before applying.";
+ if(edit.dre!==base.dre&&!hasExtendedPreview)return "Pending change to both DACs. Lower volume before applying.";
  const pair=[0,1].map(i=>"DAC "+(i+1)+((dreMask&(1<<i))?" matched":" unconfirmed")).join(" · ");
  switch(dreStatus){
  case 0:return "Stock startup settings. No DRE override.";
@@ -781,10 +784,13 @@ function onInput(e){
  const d=e.data,r=pending;
  if(!r||e.target!==device||e.reportId!==ID||d.byteLength!==63||d.getUint8(0)!==128||d.getUint8(1)!==r.request[1])return;
  if(r.request[1]===22&&d.getUint8(3)!==r.request[3])return;
- if(r.key==="version")hasPreview=d.getUint32(31,true)===previewTag;
+ if(r.key==="version"){
+  hasPreview=d.getUint32(31,true)===previewTag;
+  hasExtendedPreview=hasPreview&&d.getUint32(35,true)===0x0144454c;
+ }
  if(r.request[1]===35){
   if(d.getUint32(31,true)!==previewTag||d.getUint8(4)!==r.request[4])return;
-  return r.finish(null,d.getUint8(3)+Number(r.key==="filter"));
+  return r.finish(null,r.key==="dacLevel"?decode(r.key,d):d.getUint8(3)+Number(r.key==="filter"));
  }
  if(r.key==="version")hasBank=d.getUint32(59,true)===bankTag;
  if(r.key==="bank"){
@@ -837,7 +843,7 @@ async function exchange(k,v,custom){
 function note(text,error=false){$("message").textContent=text;$("message").className=error?"error":""}
 const changes=()=>Object.keys(fields).filter(k=>edit[k]!==base[k]);
 // Lock on selection and wait for device readback before unlocking.
-const eqBypassed=()=>!!(base.bypass||edit.bypass);
+const eqBypassed=()=>!!(hasExtendedPreview?edit.bypass:base.bypass||edit.bypass);
 function position(k,v){
  const [,lo,hi,step]=fields[k];
  return Math.max(lo,Math.min(hi,Math.round(v/step)*step));
@@ -852,7 +858,7 @@ function render(){
  $("refresh").disabled=!active||busy;
  $("version").textContent=base.version?"FW "+base.version+(hasShelves&&!demo?" · Shelf EQ":""):"USB DAC";
  $("apply").disabled=$("discard").disabled=!ready||!dirty;
- $("previewHint").textContent=hasPreview?"Filter and amplifier changes preview immediately. Apply changes to save, or Discard to restore.":ready?"Filter and amplifier changes require Apply on this firmware.":"Connect to check live preview support.";
+ $("previewHint").textContent=hasExtendedPreview?"Filter, amplifier, status LED and DRE preview immediately. Apply changes to save or Discard to restore.":hasPreview?"Filter and amplifier changes preview immediately. Apply changes to save, or Discard to restore.":ready?"Filter and amplifier changes require Apply on this firmware.":"Connect to check live preview support.";
  $("apply").textContent=demo?"Apply in demo":"Apply changes";
  for(const k of Object.keys(fields)){
   const v=edit[k],enabled=ready&&(valid(k,v)||($(k)?.type==="range"&&Number.isFinite(v)));
@@ -922,6 +928,7 @@ function render(){
   "The DAC buttons and this slider set both chips in 0.5 dB steps. USB volume commands are ignored. Player and system mixers can still change the audio.":
   "Linked mode adds the playback offset to the host volume and device gain.";
  $("volumeStatus").textContent=transition?"Pause audio and apply the mode first. Independent starts at −50 dB or quieter.":independent?
+  hasExtendedPreview?"Volume changes immediately. Apply to save or Discard to restore. Startup is capped at −40 dB.":
   "Startup level is capped at −40 dB. Physical button changes stay live until unplugged or saved with a DSP change.":"Playback offset · Lower the volume before switching modes.";
  $("down").disabled=$(k).disabled||v<=-60;
  $("up").disabled=$(k).disabled||v>=0;
@@ -948,6 +955,7 @@ async function sendPreview(token,k,v){
  check(token);
  if(actual!==v)throw Error("Could not verify "+k+" preview. Reconnect to check the DAC.");
  if(v===base[k])live.delete(k);else live.set(k,v);
+ if(k==="dre"){$("dreResult").textContent=dreLabel();$("dreResult").className=dreStatus>=3?"hint error":"hint"}
 }
 async function drainPreview(token){
  // A single reader owns the HID reply slot. Changes during a write are
@@ -976,7 +984,8 @@ function flushPreview(){
  return previewJob;
 }
 function schedulePreview(k){
- if(!(boardKey(k)?hasPreview:hasBank&&previewKeys.has(k))||!valid(k,base[k]))return false;
+ if(k==="dacLevel"&&(!base.independent||!edit.independent))return false;
+ if(!(boardKey(k)?(k==="mode"||k==="filter"?hasPreview:hasExtendedPreview):hasBank&&previewKeys.has(k))||!valid(k,base[k]))return false;
  queued.add(k);
  cancelAnimationFrame(previewFrame);
  previewFrame=requestAnimationFrame(flushPreview);
@@ -998,6 +1007,7 @@ function change(k,v){
  if(k==="independent"&&(edit.play!==base.play||edit.dacLevel!==base.dacLevel)){
   if(!confirm("Discard pending volume changes and switch mode?")){render();return}
   edit.play=base.play;edit.dacLevel=base.dacLevel;
+  if(base.independent&&hasExtendedPreview)schedulePreview("dacLevel");
  }
  edit[k]=v;render();
  if(schedulePreview(k)&&changes().length)return note("Previewing changes…");
@@ -1024,7 +1034,7 @@ $("discard").onclick=()=>discardPreview(()=>{edit={...base};render();note("Pendi
 function closeSession(){
  session++;
  clearPreview();
- hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
+ hasExtendedPreview=hasPreview=hasBank=false;bankNames=[];demoBank=[];selectSlot();
  const old=device;
  if(pending)pending.finish(Error("Disconnected"));
  suggested=null;hasShelves=hasVolume=false;hasFx=false;loaded=rate=0;peaks=[];profileName="";hasDre=false;dreStatus=dreMask=0;device=null;busy=demo=false;base={};edit={};
@@ -1079,7 +1089,8 @@ async function readAll(token,discardDraft=false){
  check(token);base=fresh;edit={...base};
  // A tab may have closed mid-preview. Recover the unsaved choices separately
  // from the normal board readback so Discard still has the correct baseline.
- if(hasPreview&&!demo)for(const k of ["filter","mode"]){
+ if(hasPreview&&!demo)for(const k of hasExtendedPreview?previewFields:["filter","mode"]){
+  if(!valid(k,base[k])||k==="dacLevel"&&!base.independent)continue;
   check(token);
   const value=await exchange(k,undefined,boardPacket(k));
   check(token);
@@ -1114,7 +1125,7 @@ $("demo").onclick=()=>{
  if(demo)return discardPreview(closeSession);
  pendingRecall=null;
  loaded=0;peaks=[];profileName="";suggested=null;
- demoSlots=[];hasPreview=hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
+ demoSlots=[];hasExtendedPreview=hasPreview=hasBank=true;demo=true;hasShelves=hasVolume=hasFx=true;rate=48000;simulation={independent:0,dacLevel:-50,skip:1,bypass:0,tube:0,bass:100,cross:0,delay:100,peqOn:0,analog:0,bassOn:0,diffOn:0,preamp:0,bassMode:0,bassHz:60,tubeMix:100,crossHz:70,crossTime:16,side:1,surroundMix:100,headroom:6,version:"0.5",play:-18,capture:-6,left:0,right:-1,filter:2,led:1,mode:0,route:1,dre:0};
  run(readAll);
 };
 async function writeProfile(token,data,recall=false){
@@ -1295,7 +1306,7 @@ function editorState(){
  graph.setAttribute("aria-label",bypassed?label+" · Flat at 0 dB":"Estimated PEQ magnitude response before attenuation");
  $("probe").hidden=true;
  if(bypassed){
-  $("editorHint").textContent=!base.bypass?"Apply to bypass PEQ and effects, or discard to resume editing.":
+  $("editorHint").textContent=hasExtendedPreview?"Pure bypass disables PEQ and effects. Turn it off to edit PEQ.":!base.bypass?"Apply to bypass PEQ and effects, or discard to resume editing.":
    !edit.bypass?"Apply to turn off Pure bypass.":"Turn off Pure bypass and apply to edit PEQ.";
  }else if(switchingSlot()){
   $("editorHint").textContent=(hasBank?"Edit and save to a slot now. ":"")+"Apply the mode to access its working PEQ. Your draft stays in the editor.";
@@ -1461,6 +1472,7 @@ const PearlFirmware=(()=>{
   [0xa0caeb,{version:15,sha:"fb35167c0033929daad7fa21aa5ee1cf14de0bd638e3b84322b0a3cf3c4e2c74"}],
   [0xa113a0,{version:16,sha:"9bbf94def1c91c6ac001caf9a2515f4c49f81b0f1168d0f627942a78f53d363f"}],
   [0xa4551e,{version:19,sha:"8df5582cbbab3cec23510ac8ceed44beeea066ae0c821f043017dc767683d751"}],
+  [0xa537c9,{version:19,sha:"a043b25532af2570de1152dd37565505908dc546252e540bc11430a6bb1e38f0"}],
   [0xa41747,{version:19,sha:"04c6410122961737fdf75a66ed65efbc87e794e3ade94eb18cc5d2a42f169d8a"}],
   [0xa4cd5b,{version:19,sha:"0d9e9a943c0a08094959af09e8065bb2141fc7742421b9a5ec6f4fcd987e5dce"}],
   [0xa2dd1b,{version:19,sha:"a420eeb3c68bfec2ce1f08fca8ca4b3d2dc355e10c0f505f7bf9261c70a42654"}],

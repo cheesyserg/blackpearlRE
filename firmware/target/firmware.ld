@@ -79,15 +79,15 @@ SECTIONS {
     .rgb_write 0x48004250 : { *(.rgb_write) *(.bank_save) } > FLASH
     .pwm7 0x480042e4 : { *(.pwm7) } > FLASH
     .input_enable 0x48004300 : { *(.input_enable) } > FLASH
-    .default_controls 0x48004360 : { *(.default_controls) *(.recovery_name) } > FLASH
+    .default_controls 0x48004360 : { *(.default_controls) *(.recovery_name) *(.bypass_live) *(.bypass_preview) } > FLASH
     .init_ports 0x480043e0 : { *(.init_ports) *(.control_defaults) *(.rate_switch) } > FLASH
-    .descriptors_full 0x48004554 : { *(.descriptors_full) *(.port_defaults) *(.rodata) *(.rodata.cst*) } > FLASH
+    .descriptors_full 0x48004554 : { *(.descriptors_full) *(.dre_select) *(.port_defaults) *(.rodata) *(.rodata.cst*) } > FLASH
     .control_a 0x4800501c : { *(.control_a) *(.profile_commit) *(.dre_bus) *(.audio_payload) } > FLASH
-    .build_playback 0x48005468 : { *(.build_playback) *(.profile_read) *(.profile_helpers) *(.dre_report) *(.pm_swap) } > FLASH
-    .build_duplex 0x4800596c : { *(.build_duplex) *(.profile_valid) *(.profile_slot) *(.sin_kernel_body) *(.feedback_body) *(.play_init) *(.capture_transfer) } > FLASH
+    .build_playback 0x48005468 : { *(.build_playback) *(.profile_read) *(.profile_helpers) *(.dre_report) } > FLASH
+    .build_duplex 0x4800596c : { *(.build_duplex) *(.profile_valid) *(.profile_slot) *(.sin_kernel_body) *(.feedback_body) *(.play_init) *(.capture_transfer) *(.pm_swap) } > FLASH
     .build_hid 0x48006080 : { *(.build_hid) *(.v_harm) } > FLASH
     .descriptors_high 0x48006150 : { *(.descriptors_high) *(.fx_reset) } > FLASH
-    .control_b 0x48006264 : { *(.control_b) *(.phy_body) *(.attach_phy) *(.report_init) *(.attach_body) *(.biquad_body) *(.v_filter) *(.vol_report) } > FLASH
+    .control_b 0x48006264 : { *(.control_b) *(.attach_phy) *(.report_init) *(.attach_body) *(.biquad_body) *(.v_filter) *(.vol_report) } > FLASH
     .handoff 0x48006640 : { *(.handoff) } > FLASH
     .default_vector 0x48006654 : { *(.default_vector) } > FLASH
     .schedule_timer 0x4800665c : { *(.schedule_timer) } > FLASH
@@ -122,7 +122,7 @@ SECTIONS {
     .sense_divider 0x480074f4 : { *(.sense_divider) *(.shutdown_pair_body) } > FLASH
     .sense_rate 0x480075e0 : { *(.sense_rate) } > FLASH
     .sense_active 0x48007640 : { *(.sense_active) } > FLASH
-    .eq_mode 0x4800765c : { *(.eq_mode) } > FLASH
+    .eq_mode 0x4800765c : { *(.eq_mode) *(.phy_body) } > FLASH
     .eq_depth 0x480076d0 : { *(.eq_depth) } > FLASH
     .eq_bit4 0x48007708 : { *(.eq_bit4) } > FLASH
     .eq_gain 0x48007730 : { *(.eq_gain) } > FLASH
@@ -259,9 +259,9 @@ SECTIONS {
     .process_audio 0x6c8 : AT(ram_load+0x6c8) { *(.process_audio) *(.config_body) } > CODE
     .service_play 0x868 : AT(ram_load+0x868) { *(.service_play) *(.wake_body) *(.enter_body) } > CODE
     .check_play 0xaac : AT(ram_load+0xaac) { *(.check_play) } > CODE
-    .service_bus 0xbbc : AT(ram_load+0xbbc) { *(.service_bus) } > CODE
+    .service_bus 0xbbc : AT(ram_load+0xbbc) { *(.service_bus) *(.toggle_read) } > CODE
     .service_capture 0xd0c : AT(ram_load+0xd0c) { *(.service_capture) *(.load_levels_body) } > CODE
-    .service_feedback 0xd88 : AT(ram_load+0xd88) { *(.service_feedback) *(.init_settings_body) } > CODE
+    .service_feedback 0xd88 : AT(ram_load+0xd88) { *(.service_feedback) *(.level_live) *(.init_settings_body) } > CODE
     .check_sample_event 0xe5c : AT(ram_load+0xe5c) { *(.check_sample_event) } > CODE
     .no_event 0xec4 : AT(ram_load+0xec4) { *(.no_event) } > CODE
     .reconnect 0xec8 : AT(ram_load+0xec8) { *(.reconnect) } > CODE
@@ -318,7 +318,7 @@ SECTIONS {
     .dre_state 0x33c8 : AT(ram_load+0x33c8) { *(.dre_state) *(.vol_state) } > CODE
     .uac2_entry 0x33d4 : AT(ram_load+0x33d4) { *(.uac2_entry) *(.uac2_out) } > CODE
     .uac2_in 0x3484 : AT(ram_load+0x3484) { *(.uac2_in) *(.stereo_body) *(.swap_body) } > CODE
-    .transmit_b 0x3870 : AT(ram_load+0x3870) { *(.transmit_b) *(.apply_setting_impl) *(.body8_impl) *(.unpack_capture) *(.next_length) *(.fx_state) } > CODE
+    .transmit_b 0x3870 : AT(ram_load+0x3870) { *(.transmit_b) *(.toggle_write) *(.apply_setting_impl) *(.body8_impl) *(.unpack_capture) *(.next_length) *(.fx_state) } > CODE
     .capture_level 0x3e34 : AT(ram_load+0x3e34) { *(.capture_level) *(.capture_pack_impl) *(.v_bass) } > CODE
     .capture_pack 0x4028 : AT(ram_load+0x4028) { *(.capture_pack) } > CODE
     .body21 0x4060 : AT(ram_load+0x4060) { *(.body21) } > CODE
@@ -341,12 +341,12 @@ SECTIONS {
     .init_multiplier 0x4574 : AT(ram_load+0x4574) { *(.init_multiplier) } > CODE
     .dispatch_event 0x45cc : AT(ram_load+0x45cc) { *(.dispatch_event) *(.profile_change) *(.rate_policy) *(.bank_commit) } > CODE
     .read_chunk 0x46f8 : AT(ram_load+0x46f8) { *(.read_chunk) } > CODE
-    .event_defaults 0x477c : AT(ram_load+0x477c) { *(.event_defaults) } > CODE
-    .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.flash_begin) *(.flash_end) *(.pm_queue) } > CODE
+    .event_defaults 0x477c : AT(ram_load+0x477c) { *(.event_defaults) *(.flash_begin) } > CODE
+    .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.level_preview) *(.pm_queue) } > CODE
     .restore_controls 0x49a4 : AT(ram_load+0x49a4) { *(.restore_controls) *(.save_record) } > CODE
     .store_controls 0x4a50 : AT(ram_load+0x4a50) { *(.store_controls) *(.poll_end_impl) } > CODE
     .save_board 0x4afc : AT(ram_load+0x4afc) { *(.save_board) *(.recovery_identity) } > CODE
-    .load_board 0x4b8c : AT(ram_load+0x4b8c) { *(.load_board) } > CODE
+    .load_board 0x4b8c : AT(ram_load+0x4b8c) { *(.load_board) *(.flash_end) } > CODE
     .poll_end 0x4c48 : AT(ram_load+0x4c48) { *(.poll_end) *(.cfg_table) } > CODE
     .pad_bit9 0x4c94 : AT(ram_load+0x4c94) { *(.pad_bit9) } > CODE
     .select_pad 0x4cac : AT(ram_load+0x4cac) { *(.select_pad) } > CODE
@@ -402,7 +402,7 @@ SECTIONS {
     .begin_play 0x645c : AT(ram_load+0x645c) { *(.begin_play) } > CODE
     .submit_packet 0x6544 : AT(ram_load+0x6544) { *(.submit_packet) } > CODE
     .capture_packet 0x6690 : AT(ram_load+0x6690) { *(.capture_packet) *(.refresh_body) *(.arm_playback) *(.event_defaults_impl) } > CODE
-    .receive7 0x67c8 : AT(ram_load+0x67c8) { *(.receive7) *(.play_helpers) } > CODE
+    .receive7 0x67c8 : AT(ram_load+0x67c8) { *(.receive7) *(.play_helpers) *(.led_preview) } > CODE
     .receive5 0x6c68 : AT(ram_load+0x6c68) { *(.receive5) *(.vendor_request) } > CODE
     .standard_setup 0x6dd0 : AT(ram_load+0x6dd0) { *(.standard_setup) *(.service_body) *(.get_descriptor) *(.enum_reply) *(.play_alt) *(.capture_alt) } > CODE
     .dispatch_setup 0x746c : AT(ram_load+0x746c) { *(.dispatch_setup) *(.profile_caps) } > CODE

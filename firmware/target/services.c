@@ -215,7 +215,8 @@ AT(service_play) void service_play(u32 play,u32 levels,u32 format,u32 ops)
 
 AT(check_play) void check_play(u32 play,u32 levels,u32 ops)
 {
-    if (!BYTE(levels+32)) return;
+    u8 pending=BYTE(levels+32);
+    if (!pending) return;
     BYTE(levels+32)=0;
     if (REG(play)==1) {
         u32 slot=ops+(REG(play+44) ? 28 : 24);
@@ -224,7 +225,7 @@ AT(check_play) void check_play(u32 play,u32 levels,u32 ops)
             for (unsigned side=0;side<2;side++)
                 ((set_gain)REG(slot))(dac,BYTE(levels+36+4*(dual ? dac : side)),side);
     }
-    schedule_gain(2000);
+    if (pending==1) schedule_gain(2000);
     if (REG(play)!=1) {
         REG(0x20003000)&=~0x1000u;
         CALL(GP(-0x558),0);

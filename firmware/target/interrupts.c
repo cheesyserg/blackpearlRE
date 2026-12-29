@@ -28,7 +28,9 @@ extern void send_feedback(unsigned);
 SLOT(helpers) static int service_audio(void)
 {
     poll_board();
-    if (BYTE(GP(0x15f4f)))
+    extern volatile uint8_t led_override;
+    unsigned led=led_override;
+    if (led ? led-1 : BYTE(GP(0x15f4f)))
         process_audio(PLAY,FORMAT,GP(-0x768),BYTE(PLAY));
     else
         idle_audio(0,0,0); /* Active-low RGB, all three pads high. */

@@ -79,7 +79,7 @@ async function tests(){
   assert($("responseLabel").textContent==="Pure bypass active","applied bypass");
   $("reset").click();$("saveEq").click();
   assert(exportPeq(draft,$("padEdit").value)===before&&peaks[0].gain===1280,"preserve draft and saved preset");
-  $("bypass").click();eqLocked();
+  $("bypass").click();
   $("apply").click();await wait();
   assert(!gain.disabled&&!$("saveEq").disabled&&!$("loadPeq").disabled&&plot.response(105)===curve,"unlock after readback");
   $("restoreEq").click();
@@ -136,10 +136,12 @@ async function tests(){
    packets++;
    if(msg[1]===35){
     const index=msg[4],view=new DataView(msg.buffer);
-    assert(view.getUint32(27,true)===previewTag&&index<2,"preview tag");
+    assert(view.getUint32(27,true)===previewTag&&index<5,"preview tag");
     if(msg[0]===1){previewWrites++;volatileBoard[index]=msg[3];return}
-    msg[3]=volatileBoard[index]??(index?store[29][0]:store[17][0]-1);
+    msg[3]=volatileBoard[index]??[store[17][0]-1,store[29][0],store[24][0],fx[0],levels[1]][index];
     view.setUint32(31,previewTag,true);
+   }else if(msg[1]===30&&new DataView(msg.buffer).getUint32(27,true)===previewTag){
+    if(msg[0]===1){previewWrites++;volatileBoard[5]=msg[3];return}
    }else if(msg[1]===34){
     assert(new DataView(msg.buffer).getUint32(47,true)===volumeTag,"volume tag");
     if(msg[0]===1){levels[msg[4]]=msg[3];return}
@@ -158,6 +160,7 @@ async function tests(){
     const i=msg[4];
     if(msg[0]===1){
      if(msg[1]===31){
+      if(i===0)delete volatileBoard[3];
       const value=new DataView(msg.buffer).getUint16(7,true);
       if(i===19)commits.push(value);
       if(i===18){
@@ -176,8 +179,9 @@ async function tests(){
     if(msg[1]===31)new DataView(msg.buffer).setUint32(27,48000,true);
     msg.set([68,83,80,7],43);
    }else if(msg[0]===1){writes++;store[msg[1]]=msg.slice(3);return}
-   if(msg[1]!==22&&msg[1]<31)msg.set(store[msg[1]],3);
-   if(msg[1]===30){msg[2]=3;msg[4]=2;msg[5]=3;msg.set([68,82,69,1],15)}
+   if(msg[1]===30)msg[3]=store[30][0];
+   else if(msg[1]!==22&&msg[1]<31)msg.set(store[msg[1]],3);
+   if(msg[1]===30){if(volatileBoard[5]!==undefined&&new DataView(msg.buffer).getUint32(27,true)===previewTag)msg[3]=volatileBoard[5];msg[2]=3;msg[4]=2;msg[5]=3;msg.set([68,82,69,1],15)}
    const event=new Event("inputreport");Object.assign(event,{reportId:75,data:new DataView(msg.buffer)});dev.dispatchEvent(event);
   }});
   Object.defineProperty(navigator,"hid",{value:{requestDevice:async()=>[dev]}});
@@ -300,6 +304,19 @@ async function tests(){
   assert(volatileBoard[0]===4&&volatileBoard[1]===1&&writes===previousWrites,"volatile restore");
   change("filter",2);change("mode",0);$("apply").click();await wait();
   assert(writes===previousWrites+2&&store[17][0]===2&&store[29][0]===0&&!live.size,"explicit board save");
+  assert(!hasExtendedPreview,"old preview compatibility");
+  store[12].splice(32,4,76,69,68,1);
+  $("refresh").click();await wait();
+  assert(hasExtendedPreview,"new preview capabilities");
+  const initialWrites=writes,initialPreview=previewWrites,initialCommits=commits.length;
+  for(let i=0;i<100;i++)change("dacLevel",-40-i%19);
+  change("dacLevel",-55);
+  for(const k of ["led","bypass","dre"])change(k,1-base[k]);
+  await sleep(200);
+  assert(volatileBoard[4]===110&&levels[1]===101&&previewWrites===initialPreview+4,"coalesced level preview");
+  assert(live.size===4&&writes===initialWrites&&commits.length===initialCommits,"RAM only "+JSON.stringify([...live])+" "+$("message").textContent);
+  $("discard").click();await wait();
+  assert(!live.size&&volatileBoard[4]===101&&volatileBoard[2]===base.led&&volatileBoard[3]===base.bypass&&volatileBoard[5]===base.dre,"restore extended preview");
   const startPackets=packets;
   for(let j=0;j<100;j++)editFifth(j%12);
   editFifth(-3);await sleep(100);

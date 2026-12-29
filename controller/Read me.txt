@@ -36,7 +36,7 @@ The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
 string alone cannot distinguish builds. The v19 build has SHA-256
 
-6ff77014b95f1950fa4b95841c14f9e766d511f8b46199be62d174ab79b91f23
+3deb0aaeaae3c640a99c53484f698f8fadf28caf50cc2a2afd3afdd2e788fdf3
 
 DRE is experimental. Saved On settings load as Stock in v17. Start with
 headphones unplugged and volume low. Select DRE Off, apply, play PCM,
@@ -52,7 +52,10 @@ in 0.5 dB steps. Software mixers can still scale the audio. Do not rely on
 the host volume slider to limit output. Check the level before listening.
 Read settings updates the display after button presses. Applying DSP
 settings saves the mode and current level, capped at -40 dB on startup.
-Physical button presses alone do not save to flash.
+Physical button presses alone do not save to flash. In the current v19
+preview, the independent slider, status LED, Pure bypass and DRE preview
+in RAM. Lower volume before toggling bypass or DRE. Apply changes saves
+your choices. Discard restores the previous settings.
 
 In Linked mode playback offset is added to host volume. This app only
 offers attenuation through 0 dB. Values between steps or outside the slider
