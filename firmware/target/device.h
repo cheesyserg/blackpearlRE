@@ -5,6 +5,10 @@
 #define AT(name) __attribute__((section("." #name),noinline))
 typedef unsigned u32;
 typedef uint8_t u8;
+enum { PCM_HELD=5 };
+extern volatile u8 power_policy, pcm_pending;
+void idle_pcm(u32 play);
+void pcm_status(u32 ready);
 void delay_ticks(u32);
 void apply_setting(u32);
 void usb_address(u32);

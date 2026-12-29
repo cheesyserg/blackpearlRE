@@ -13,12 +13,17 @@ AT(output_mode) int output_mode(u32 chip,const u32 *cfg)
     dac_write(dev,0xf0010,clock ? 0x11 : 0x18);
     if (source>1) return 1;
     dac_write(dev,0x10006,clock|(source<<2));
+    /* route_pair always programs 0 then 1. Finish both only after the
+       second device has also had its full settling interval. */
+    if (!chip) return 0;
     delay_ms(15);
-    if (mode==0 || mode==2) {
-        dac_write(dev,0xf0011,7);
-        if (!stereo) dac_write(dev,0x1000d,2);
-    } else if (mode==1 && !stereo) dac_write(dev,0x1000d,1);
-    dac_write(dev,0x20000,1);
+    for (dev=0x31;dev<=0x33;dev+=2) {
+        if (mode==0 || mode==2) {
+            dac_write(dev,0xf0011,7);
+            if (!stereo) dac_write(dev,0x1000d,2);
+        } else if (mode==1 && !stereo) dac_write(dev,0x1000d,1);
+        dac_write(dev,0x20000,1);
+    }
     return 0;
 }
 

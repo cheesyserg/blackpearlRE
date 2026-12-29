@@ -130,7 +130,7 @@ AT(dac_clock) int dac_clock(u32 chip,const u32 *cfg)
     }
     dac_write(dev,0x10006,source ? 4 : 0);
     extern void delay_ms(u32);
-    delay_ms(15);
+    if (chip) delay_ms(15); /* Both clocks settle together. */
     return 0;
 }
 

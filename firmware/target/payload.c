@@ -33,6 +33,14 @@ AT(refresh_feedback) void refresh_feedback(u32 ep,u32 data) { update_feedback(ep
 /* Called from both profiles' data stages. The RAM format record keeps
    signed USB levels, while the codec control record uses attenuation steps. */
 extern int playback_rate_ok(u32,u32);
+AT(pm_rate) static void change_rate(u32 play,u32 format,u32 selector,u32 hz)
+{
+    u32 field=format+(selector==1 ? 0 : 8);
+    if (REG(field)==hz) return;
+    if (selector==1 && REG(play)==PCM_HELD) REG(play)=2;
+    REG(field)=hz;
+    REG(selector==1 ? play+4 : GP(0x15434))=1;
+}
 AT(audio_payload) void audio_payload(u32 play,u32 format,u32 unused,u32 control,
                                      u32 high,u32 selector)
 {
@@ -53,11 +61,7 @@ AT(audio_payload) void audio_payload(u32 play,u32 format,u32 unused,u32 control,
                 ep0_command(0x60);
                 return;
             }
-            u32 field=format+(selector==1 ? 0 : 8);
-            if (REG(field)!=hz) {
-                REG(field)=hz;
-                REG(selector==1 ? play+4 : GP(0x15434))=1;
-            }
+            change_rate(play,format,selector,hz);
             if (high && selector==1)
                 REG(GP(-0x710))=(u32)((float)REG(format)*1.024f*8.0f);
         } else if (selector==3 || selector==7) {

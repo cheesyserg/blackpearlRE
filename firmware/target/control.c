@@ -117,6 +117,7 @@ AT(address_stage) static int finish_control(u32 status)
 
 AT(ep0_idle) void ep0_idle(u32 reset)
 {
+    pcm_pending=0;
     if (reset==1) {
         REG(CONTROL)=0;
         REG(CONTROL+4)=0;

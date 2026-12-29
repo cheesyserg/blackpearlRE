@@ -52,9 +52,10 @@ static inline void delay(u32 n,u32 units)
 {
     u32 ticks=(core_frequency()/units)*n;
     u32 t=cycles();
-    while ((cycles()-t)<ticks) {}
+    while ((cycles()-t)<ticks) if (units==1000 && pcm_pending) pcm_status(0);
 }
-AT(delay_ms) void delay_ms(u32 ms) { delay(ms,1000); }
+AT(pm_delay) static void wait_ms(u32 ms) { delay(ms,1000); }
+AT(delay_ms) void delay_ms(u32 ms) { wait_ms(ms); }
 AT(delay_ticks) void delay_ticks(u32 us) { delay(us,1000000); }
 
 AT(route_key) void route_key(u32 pin,u32 input)

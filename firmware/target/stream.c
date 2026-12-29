@@ -39,7 +39,7 @@ void ring_update(volatile Ring *r,const volatile AudioFormat *format,uint32_t bu
     if (!stride) return;
     unsigned producer=r->write_bytes/stride;
     if (r->waiting) {
-        if (producer<=2400 || producer>=3600) return;
+        if (producer<2400) return;
         output_dma(buffer,RING_BYTES,2,0);
         output_dma(buffer,RING_BYTES,7,1);
         start_channel(2);

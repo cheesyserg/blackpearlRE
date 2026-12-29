@@ -70,18 +70,50 @@ AT(get_descriptor) static u32 get_descriptor(u32 ctx,u32 type,u32 value,u32 n)
     }
 }
 
+/* Let the host retain the first packet during cold PCM initialization.
+   A new setup/reset supersedes this status stage. Bound the wait even if
+   the previous stream is still shutting down. */
+volatile u8 pcm_pending __attribute__((section(".pm_state")));
+static volatile u32 opened __attribute__((section(".pm_state")));
+extern u32 core_frequency(void);
+static inline u32 ticks(void)
+{
+    u32 t;
+    __asm__ volatile("csrr %0,mcycle":"=r"(t));
+    return t;
+}
+AT(pm_ack) static void accept_pcm(void)
+{
+    u32 flags;
+    __asm__ volatile("csrrci %0,mstatus,8":"=r"(flags)::"memory");
+    if (pcm_pending) {
+        pcm_pending=0;
+        u32 saved=BYTE(0x200d000e);
+        select_endpoint(0);
+        if ((BYTE(0x200d0012)&21)==1) ep0_command(ACCEPT);
+        select_endpoint(saved);
+    }
+    if (flags&8) __asm__ volatile("csrsi mstatus,8":::"memory");
+}
+AT(pm_status) void pcm_status(u32 ready)
+{
+    if (pcm_pending && (ready || ticks()-opened>=core_frequency()/1000*39)) accept_pcm();
+}
 AT(play_alt) void playback_alt(u32 alt)
 {
     if (!alt) {
+        if (REG(PLAY)==1) idle_pcm(PLAY);
         REG(PLAY+44)=0;
         BYTE(PLAY+40)=0;
         REG(PLAY+48)=0;
         ((void (*)(u32))REG(GP(-0x568)))(1);
     } else {
+        if (REG(PLAY)==PCM_HELD && alt==4) REG(PLAY)=2;
         if (alt==4) REG(PLAY+44)=2;
         if (alt<=4) {
             u32 bits=alt==1 ? 16 : alt==2 ? 24 : 32;
             if (REG(FORMAT+4)!=bits) {
+                if (REG(PLAY)==PCM_HELD) REG(PLAY)=2;
                 REG(FORMAT+4)=bits;
                 REG(PLAY+4)=1;
             }
@@ -92,9 +124,9 @@ AT(play_alt) void playback_alt(u32 alt)
     if (REG(PLAY)==1) {
         REG(PLAY)=2;
         if (alt) {
-            BYTE(PLAY+40)=0;
+            BYTE(PLAY+40)=alt==4 ? 1 : 255;
             REG(PLAY+48)=0;
-            REG(PLAY+44)=0;
+            REG(PLAY+44)=alt==4 ? 2 : 0;
         }
     }
 }
@@ -176,7 +208,14 @@ AT(standard_setup) void standard_setup(u32 ctx,u32 s)
             result=stage(ctx,REG(GP(0x1b244)+index*4)+2,1,1);
         } else {
             BYTE(ALT+index)=value;
-            if (index==REG(GP(0x153d4))) playback_alt(value);
+            if (index==REG(GP(0x153d4))) {
+                playback_alt(value);
+                if (value>=1 && value<=3 && STATE>1) {
+                    opened=ticks();
+                    pcm_pending=1;
+                    return;
+                }
+            }
             if (index==REG(GP(0x153d8))) capture_alt(value);
             select_endpoint(0);
             result=ACCEPT;

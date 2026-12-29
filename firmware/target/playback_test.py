@@ -4,7 +4,7 @@ import struct
 import unittest
 from unicorn import UC_HOOK_MEM_READ, UC_HOOK_CODE
 from unicorn.riscv_const import (UC_RISCV_REG_A0, UC_RISCV_REG_RA,
-                                UC_RISCV_REG_SP, UC_RISCV_REG_PC)
+                                UC_RISCV_REG_SP, UC_RISCV_REG_PC, UC_RISCV_REG_ZERO)
 from emulate import target, player, gp, fmt, stream, buf, put, get
 
 IMAGE = (target / 'black-pearl-hybrid.bin').read_bytes()
@@ -86,6 +86,156 @@ class Playback(unittest.TestCase):
                 self.m.mem_write(buf, b'\x91'*40)
                 self.receive(bits, mode, 0, raw)
                 self.assertEqual(self.m.mem_read(buf,40), expected+b'\x91'*8)
+
+    def test_first_packet_and_dma_alignment(self):
+        m = self.m
+        for hz in (44100, 48000, 96000, 192000, 384000):
+            for bits in (16, 24, 32):
+                with self.subTest(hz=hz, bits=bits):
+                    self.call('init_play', stream)
+                    put(m, fmt, hz)
+                    put(m, stream, 1)
+                    put(m, stream+40, 254)
+                    width = bits//8
+                    self.receive(bits, 0, 0, bytes(width*2)+b'\x22'*(width*10))
+                    self.assertEqual(get(m, stream+40), 2)
+                    self.assertEqual(get(m, stream+48), 0)
+                    opening = bytes(m.mem_read(buf, 48))
+                    self.assertNotEqual(opening[8:], bytes(40))
+                    for fill in (2398, 2400, 3600, 4608):
+                        put(m, stream+52, 1)
+                        put(m, stream+24, fill*width)
+                        self.call('ring_update', stream, fmt, buf)
+                        self.assertEqual(get(m, stream+52), int(fill<2400))
+                        if fill>=2400:
+                            for channel in (2, 7):
+                                self.assertEqual(get(m, 0x20020000+256*channel), buf)
+                    self.assertEqual(m.mem_read(buf, 48), opening)
+
+    def test_slow_wake_preserves_packet_order(self):
+        m = self.m
+        put(m, stream+40, 0)
+        self.receive(32, 0, 0, b'\x12'*48)
+        self.assertEqual(get(m, stream+40), 1)
+        delayed = bytearray()
+        for i in range(125):
+            raw = bytes([i+1])*(376+8*(i%2))
+            delayed.extend(raw)
+            self.queue(32, 0, 2400, raw)
+            self.call('receive7', EP7, 0)
+            self.assertFalse(self.fifo)
+            self.assertEqual(get(m, stream+24), 2400*4)
+            self.assertEqual(m.mem_read(buf, 48), b'\x12'*48)
+
+        put(m, stream, 1)
+        put(m, stream+40, 2)
+        pos = 2400
+        for i in range(150):
+            incoming = b'\x62'*(384-8*(i%2))
+            delayed.extend(incoming)
+            self.receive(32, 0, pos, incoming)
+            self.assertEqual(m.mem_read(buf+4*pos, len(incoming)), delayed[:len(incoming)])
+            del delayed[:len(incoming)]
+            pos = (pos+len(incoming)//4)%WORDS
+        self.assertEqual(get(m, stream+52), 0)
+        self.call('reset_play', stream)
+        put(m, stream, 1)
+        self.receive(32, 0, 0, b'\x43'*48)
+        self.assertEqual(m.mem_read(buf, 48), b'\x43'*48)
+
+    def test_power_record(self):
+        m = self.m
+        p, q = gp+0x15f40, gp+0x16624
+        for tag in (255, 0, 0xa3, 0xa0, 0xa1, 0xa2):
+            m.mem_write(q+37, bytes([tag]))
+            self.call('restore_controls', p, q)
+            self.call('store_controls', p, q)
+            self.assertEqual(m.mem_read(q+37, 1)[0], tag if 160<=tag<=162 else 160)
+
+    def test_pcm_hold_and_reopen(self):
+        m = self.m
+        ops = gp-0x578
+        for name in ('port_gate','port_off','dma_channel','select_clock','configure_tx','configure_rx'):
+            put(m, SYMBOL[name], 0x8067)
+        put(m, ops+16, SYMBOL['no_event'])
+        for policy in (0, 1, 2):
+            put(m, stream, 1)
+            put(m, stream+40, 2)
+            put(m, stream+24, 128)
+            put(m, fmt+4, 24)
+            m.mem_write(SYMBOL['power_policy'], bytes([policy]))
+            self.call('playback_alt', 0)
+            self.assertEqual(get(m, stream), 5 if policy else 2)
+            if not policy:
+                continue
+            self.assertEqual(get(m, stream+24), 0)
+            self.call('playback_alt', 2)
+            self.call('service_play', stream, gp+0x153f0, fmt, ops)
+            self.assertEqual(get(m, stream), 1)
+            self.assertEqual(get(m, stream+40), 254)
+            self.call('playback_alt', 0)
+            self.call('playback_alt', 3)
+            self.assertEqual(get(m, stream), 2)
+
+    def model_timer(self, *names):
+        # Use a deterministic core counter for timeout boundaries and wrap.
+        m = self.m
+        put(m, 0x20002010, 1)  # 24 MHz
+        self.cycles = 0xffff0000
+        for name in names:
+            addr, size = re.search(r'^ \.'+name+r'\s+0x(\w+)\s+0x(\w+)',
+                                   (target/'firmware.map').read_text(), re.M).groups()
+            start = int(addr, 16)
+            for pc in range(start, start+int(size, 16), 2):
+                ins = get(m, pc)
+                if ins & 0xfffff07f == 0xb0002073:
+                    reg = UC_RISCV_REG_ZERO+((ins>>7)&31)
+                    put(m, pc, 0x13)
+                    m.hook_add(UC_HOOK_CODE, lambda m,pc,n,rd: m.reg_write(rd,self.cycles & 0xffffffff),
+                               reg, begin=pc, end=pc)
+
+    def test_standby_timeout(self):
+        m = self.m
+        self.model_timer('pm_hold','pm_poll')
+        m.mem_map(0x20140000, 0x20000)
+        ops = gp-0x578
+        for offset in (12, 16, 32, 36):
+            put(m, ops+offset, SYMBOL['no_event'])
+        for policy in (1, 2):
+            m.mem_write(SYMBOL['power_policy'], bytes([policy]))
+            put(m, stream, 1)
+            self.call('playback_alt', 0)
+            self.cycles += 120000000-1
+            self.call('service_feedback', stream, gp-0x710, ops)
+            self.assertEqual(get(m, stream), 5)
+            self.cycles += 1
+            self.call('service_feedback', stream, gp-0x710, ops)
+            self.assertEqual(get(m, stream), 3 if policy==1 else 5)
+
+    def test_cold_status_stage(self):
+        self.model_timer('standard_setup','pm_status')
+        m = self.m
+        put(m, gp-0x6f0, 2)
+        put(m, gp+0x153d4, 1)
+        put(m, gp-0x6f4, 0x121100)
+        put(m, 0x121104, 3)
+        m.mem_write(0x121000, struct.pack('<BBHHH', 1, 11, 2, 1, 0))
+        put(m, USB+16, 1<<16)
+        self.call('standard_setup', 0x121200, 0x121000)
+        self.assertEqual(m.mem_read(SYMBOL['pcm_pending'], 1)[0], 1)
+        self.assertEqual(get(m, USB+16)>>16, 1)
+        self.call('pcm_status', 1)
+        self.assertEqual(get(m, USB+16)>>16, 0x48)
+        self.assertEqual(m.mem_read(SYMBOL['pcm_pending'], 1)[0], 0)
+
+        put(m, USB+16, 1<<16)
+        self.call('standard_setup', 0x121200, 0x121000)
+        self.cycles += 39000*24-1
+        self.call('pcm_status', 0)
+        self.assertEqual(get(m, USB+16)>>16, 1)
+        self.cycles += 1
+        self.call('pcm_status', 0)
+        self.assertEqual(get(m, USB+16)>>16, 0x48)
 
     def test_late_signal_resets_silence(self):
         for bits, mode in [(16,0),(24,0),(32,0),(32,2)]:

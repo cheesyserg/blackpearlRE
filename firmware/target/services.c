@@ -37,20 +37,55 @@ AT(reset_play) void reset_play(u32 p)
     REG(p+48)=0;
     BYTE(p+64)=0;
 }
-AT(feedback_body) static void restart_playback(u32 play,u32 feedback,u32 settings)
+extern u32 core_frequency(void);
+static volatile u32 idle_since __attribute__((section(".pm_state")));
+static inline u32 now(void)
 {
-    REG(play)=3;
-    CALL(settings+36,BYTE(play+44));
-    CALL(settings+16,1);
-    CALL(settings+12,1);
-    REG(feedback)=(u32)((float)REG(FORMAT)*1.024f*8.0f);
-    reset_play(play);
+    u32 ticks;
+    __asm__ volatile("csrr %0,mcycle":"=r"(ticks));
+    return ticks;
+}
+AT(pm_stop) static void stop_ports(void)
+{
     port_gate(0,1,0);
     port_off(0);
     port_gate(1,1,0);
     port_off(1);
     dma_channel(2,0);
     dma_channel(7,0);
+}
+/* Called on alt zero or a stalled stream. Only retain an initialized PCM pair. */
+AT(pm_hold) void idle_pcm(u32 play)
+{
+    if (REG(play)!=1 || REG(play+44) || !power_policy) {
+        REG(play)=2;
+        return;
+    }
+    REG(play)=PCM_HELD;
+    extern void effects_restart(void);
+    effects_restart(); /* Preserve the usual new-stream DSP reset on warm resume. */
+    stop_ports();
+    REG(play+56)=0;
+    reset_play(play);
+    idle_since=now();
+}
+AT(pm_poll) static void expire_pcm(u32 play)
+{
+    if (REG(play)!=PCM_HELD) return;
+    if (!power_policy || (power_policy==1 && now()-idle_since>=5*core_frequency()))
+        REG(play)=2;
+}
+AT(feedback_body) static void restart_playback(u32 play,u32 feedback,u32 settings)
+{
+    REG(play)=3;
+    /* Stop the old reader before accepting bytes for the next stream.
+       DAC shutdown can take several packets. Never rewind after that. */
+    stop_ports();
+    reset_play(play);
+    CALL(settings+36,BYTE(play+44));
+    CALL(settings+16,1);
+    CALL(settings+12,1);
+    REG(feedback)=(u32)((float)REG(FORMAT)*1.024f*8.0f);
     REG(GP(-0x6e8))=0;
     BYTE(GP(-0x6ec))=0;
     CALL(settings+32,0);
@@ -59,6 +94,7 @@ AT(feedback_body) static void restart_playback(u32 play,u32 feedback,u32 setting
 }
 AT(service_feedback) void service_feedback(u32 play,u32 feedback,u32 settings)
 {
+    expire_pcm(play);
     if (REG(play)==2) restart_playback(play,feedback,settings);
 }
 AT(init_audio) void init_audio(u32 high)
@@ -150,7 +186,9 @@ AT(service_play) void service_play(u32 play,u32 levels,u32 format,u32 ops)
 {
     int request=(int8_t)BYTE(play+40);
     if (request!=1 && request!=-1) return;
-    unsigned wait=request==1 ? 2 : 4;
+    if (REG(play)==2) return;
+    if (REG(play)==PCM_HELD && !REG(play+44)) goto resume;
+    unsigned wait=2;
     CALL(ops+32,1);
     CALL(ops+12,1);
     delay_ms(wait);
@@ -162,6 +200,7 @@ AT(service_play) void service_play(u32 play,u32 levels,u32 format,u32 ops)
         REG(levels+36+4*ch)=volume_code(value,-30720,0,ch,trim);
     }
     ((set_output)REG(ops+20))(REG(format),BYTE(play+44),BYTE(levels+36),BYTE(levels+40));
+resume:
     select_clock(REG(format));
     unsigned alternate=0;
     if (request==1) {
@@ -172,6 +211,10 @@ AT(service_play) void service_play(u32 play,u32 levels,u32 format,u32 ops)
     configure_tx(REG(format),REG(format+4),128,alternate,0,mode);
     configure_rx(REG(format),REG(format+4),128,0,0);
     if ((!alternate || REG(play+44)==1) && !BYTE(GP(0x15f51))) REG(0x20110058)=0;
+    if ((int8_t)BYTE(play+40)!=request) {
+        REG(play)=2;
+        return;
+    }
     CALL(ops+16,0);
     if (request==1) {
         BYTE(play+40)=2;
@@ -187,6 +230,7 @@ AT(check_play) void check_play(u32 play,u32 levels,u32 ops)
 {
     if (!BYTE(levels+32)) return;
     BYTE(levels+32)=0;
+    if (REG(play)==PCM_HELD) REG(play)=2;
     if (REG(play)==1) {
         u32 slot=ops+(REG(play+44) ? 28 : 24);
         unsigned dual=REG(ops+4)!=0;
@@ -207,6 +251,7 @@ AT(service_bus) void service_bus(u32 bus,u32 play,u32 unused,u32 profile)
     (void)unused;
     u32 event=REG(bus+8);
     if (event!=1 && event!=2) return;
+    if (REG(play)==PCM_HELD) REG(play)=2;
     REG(bus+12)=REG(0x20002000);
     reset_play(play);
     if (REG(profile)!=3) {

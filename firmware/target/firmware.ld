@@ -36,7 +36,7 @@ SECTIONS {
     .pcm_a 0x480021ac : { *(.pcm_a) } > FLASH
     .pcm_b 0x480021d4 : { *(.pcm_b) } > FLASH
     .pcm_gain 0x480021fc : { *(.pcm_gain) } > FLASH
-    .filter_load 0x4800222c : { *(.filter_load) *(.settings_valid) *(.filter_data) *(.gain_write) } > FLASH
+    .filter_load 0x4800222c : { *(.filter_load) *(.settings_valid) *(.filter_data) *(.gain_write) *(.pm_push) } > FLASH
     .dsd_setup 0x480023d0 : { *(.dsd_setup) } > FLASH
     .output_setup 0x48002408 : { *(.output_setup) } > FLASH
     .dsd_a 0x48002468 : { *(.dsd_a) } > FLASH
@@ -79,12 +79,12 @@ SECTIONS {
     .rgb_write 0x48004250 : { *(.rgb_write) *(.bank_save) } > FLASH
     .pwm7 0x480042e4 : { *(.pwm7) } > FLASH
     .input_enable 0x48004300 : { *(.input_enable) } > FLASH
-    .default_controls 0x48004360 : { *(.default_controls) *(.recovery_name) } > FLASH
+    .default_controls 0x48004360 : { *(.default_controls) *(.recovery_name) *(.pm_report) } > FLASH
     .init_ports 0x480043e0 : { *(.init_ports) *(.control_defaults) *(.rate_switch) } > FLASH
-    .descriptors_full 0x48004554 : { *(.descriptors_full) *(.port_defaults) *(.rodata) *(.rodata.cst*) } > FLASH
+    .descriptors_full 0x48004554 : { *(.descriptors_full) *(.port_defaults) *(.rodata) *(.rodata.cst*) *(.pm_poll) } > FLASH
     .control_a 0x4800501c : { *(.control_a) *(.profile_commit) *(.dre_bus) *(.audio_payload) } > FLASH
-    .build_playback 0x48005468 : { *(.build_playback) *(.profile_read) *(.profile_helpers) *(.dre_report) } > FLASH
-    .build_duplex 0x4800596c : { *(.build_duplex) *(.profile_valid) *(.profile_slot) *(.sin_kernel_body) *(.feedback_body) *(.play_init) *(.capture_transfer) } > FLASH
+    .build_playback 0x48005468 : { *(.build_playback) *(.profile_read) *(.profile_helpers) *(.dre_report) *(.pm_swap) } > FLASH
+    .build_duplex 0x4800596c : { *(.build_duplex) *(.profile_valid) *(.profile_slot) *(.sin_kernel_body) *(.feedback_body) *(.play_init) *(.capture_transfer) *(.pm_rate) } > FLASH
     .build_hid 0x48006080 : { *(.build_hid) *(.v_harm) } > FLASH
     .descriptors_high 0x48006150 : { *(.descriptors_high) *(.fx_reset) } > FLASH
     .control_b 0x48006264 : { *(.control_b) *(.phy_body) *(.attach_phy) *(.report_init) *(.attach_body) *(.biquad_body) *(.v_filter) *(.vol_report) } > FLASH
@@ -188,7 +188,7 @@ SECTIONS {
     .endpoint_record 0x48008e44 : { *(.endpoint_record) } > FLASH
     .size_code 0x48008e5c : { *(.size_code) *(.record_body) *(.buffer_body) } > FLASH
     .clear_control_buffer 0x48008ee8 : { *(.clear_control_buffer) } > FLASH
-    .biquad 0x48008f00 : { *(.biquad) *(.dre_prefs) *(.fx_limits) } > FLASH
+    .biquad 0x48008f00 : { *(.biquad) *(.vol_switch) } > FLASH
     .level_value 0x48008fb4 : { *(.level_value) *(.convert_body) *(.calibration) *(.trim_code) *(.v_lag) } > FLASH
     .select_clock 0x48009358 : { *(.select_clock) } > FLASH
     .configure_tx 0x4800939c : { *(.configure_tx) *(.adc_setup_impl) *(.serial_divider_impl) *(.bank_report) } > FLASH
@@ -203,7 +203,7 @@ SECTIONS {
     .serial_divider 0x480099b8 : { *(.serial_divider) } > FLASH
     .port_off 0x480099ec : { *(.port_off) } > FLASH
     .port_on 0x48009a2c : { *(.port_on) } > FLASH
-    .clear_key 0x48009a68 : { *(.clear_key) *(.pair_body) } > FLASH
+    .clear_key 0x48009a68 : { *(.clear_key) *(.pair_body) *(.dre_prefs) } > FLASH
     .power_value 0x48009b60 : { *(.power_value) *(.power_sign) *(.logarithm) *(.exponential) *(.fx_render) } > FLASH
     .angle_pair 0x4800a5cc : { *(.angle_pair) } > FLASH
     .square_root 0x4800a5f0 : { *(.square_root) *(.vol_valid) } > FLASH
@@ -224,14 +224,14 @@ SECTIONS {
     .reduce_large 0x4800b2c8 : { *(.reduce_large) *(.power_body) } > FLASH
     .sin_kernel 0x4800bc38 : { *(.sin_kernel) *(.fx_path) *(.vol_mute) } > FLASH
     .absolute_value 0x4800bda8 : { *(.absolute_value) } > FLASH
-    .round_down 0x4800bdb8 : { *(.round_down) *(.math_aux) *(.vol_start) } > FLASH
+    .round_down 0x4800bdb8 : { *(.round_down) *(.math_aux) *(.vol_start) *(.gain_timer) } > FLASH
     .scale_power 0x4800bf08 : { *(.scale_power) *(.range_aux) } > FLASH
     .subtract_double 0x4800c048 : { *(.subtract_double) } > FLASH
     .add_double 0x4800c04e : { *(.add_double) *(.greater_impl) *(.pair_shifts) *(.subtract_impl) } > FLASH
-    .multiply_double 0x4800c280 : { *(.multiply_double) *(.fx_space) *(.bank_latest) } > FLASH
+    .multiply_double 0x4800c280 : { *(.multiply_double) *(.fx_space) *(.bank_latest) *(.pm_status) } > FLASH
     .divide_double 0x4800c51c : { *(.divide_double) *(.settings_write) *(.pack_number) *(.normalize) *(.jam) *(.fx_upload) } > FLASH
     .widen_float 0x4800c920 : { *(.widen_float) *(.preview_value) } > FLASH
-    .double_to_int 0x4800c97e : { *(.double_to_int) } > FLASH
+    .double_to_int 0x4800c97e : { *(.double_to_int) *(.pm_delay) } > FLASH
     .double_to_count 0x4800c9e4 : { *(.double_to_count) *(.wide_product) } > FLASH
     .int_to_double 0x4800ca4c : { *(.int_to_double) } > FLASH
     .count_to_double 0x4800cac4 : { *(.count_to_double) *(.uint_body) } > FLASH
@@ -240,7 +240,7 @@ SECTIONS {
     .unordered_double 0x4800cbb0 : { *(.unordered_double) } > FLASH
     .leading_zeroes 0x4800cbd8 : { *(.leading_zeroes) *(.unordered_double_impl) *(.int_body) } > FLASH
     .register_frames 0x4800cc52 : { *(.register_frames) } > FLASH
-    .vip_entry 0x4800ccb4 : { *(.v_run) *(.v_init) } > FLASH
+    .vip_entry 0x4800ccb4 : { *(.v_run) *(.v_init) *(.pm_ack) } > FLASH
     .constants 0x4800d000 : { *(.constants) } > FLASH
     .dac_write 0x0 : AT(ram_load+0x0) { *(.dac_write) } > CODE
     .dac_read 0x60 : AT(ram_load+0x60) { *(.dac_read) } > CODE
@@ -257,11 +257,11 @@ SECTIONS {
     .input_alt 0x690 : AT(ram_load+0x690) { *(.input_alt) } > CODE
     .input_clear 0x6ac : AT(ram_load+0x6ac) { *(.input_clear) } > CODE
     .process_audio 0x6c8 : AT(ram_load+0x6c8) { *(.process_audio) *(.config_body) } > CODE
-    .service_play 0x868 : AT(ram_load+0x868) { *(.service_play) *(.clock_body) *(.wake_body) *(.enter_body) } > CODE
+    .service_play 0x868 : AT(ram_load+0x868) { *(.service_play) *(.wake_body) *(.enter_body) } > CODE
     .check_play 0xaac : AT(ram_load+0xaac) { *(.check_play) } > CODE
-    .service_bus 0xbbc : AT(ram_load+0xbbc) { *(.service_bus) *(.gain_timer) } > CODE
+    .service_bus 0xbbc : AT(ram_load+0xbbc) { *(.service_bus) *(.pm_sync) } > CODE
     .service_capture 0xd0c : AT(ram_load+0xd0c) { *(.service_capture) *(.load_levels_body) } > CODE
-    .service_feedback 0xd88 : AT(ram_load+0xd88) { *(.service_feedback) *(.reconnect_body) *(.init_settings_body) } > CODE
+    .service_feedback 0xd88 : AT(ram_load+0xd88) { *(.service_feedback) *(.init_settings_body) } > CODE
     .check_sample_event 0xe5c : AT(ram_load+0xe5c) { *(.check_sample_event) } > CODE
     .no_event 0xec4 : AT(ram_load+0xec4) { *(.no_event) } > CODE
     .reconnect 0xec8 : AT(ram_load+0xec8) { *(.reconnect) } > CODE
@@ -270,16 +270,16 @@ SECTIONS {
     .init_settings 0xf04 : AT(ram_load+0xf04) { *(.init_settings) *(.quantize) } > CODE
     .poll_control 0xf74 : AT(ram_load+0xf74) { *(.poll_control) } > CODE
     .sync_streams 0xffc : AT(ram_load+0xffc) { *(.sync_streams) } > CODE
-    .check_output 0x1030 : AT(ram_load+0x1030) { *(.check_output) } > CODE
+    .check_output 0x1030 : AT(ram_load+0x1030) { *(.check_output) *(.pad_bit9_impl) } > CODE
     .capture_event4 0x1060 : AT(ram_load+0x1060) { *(.capture_event4) } > CODE
     .capture_event8 0x1084 : AT(ram_load+0x1084) { *(.capture_event8) } > CODE
     .play_event4 0x10a8 : AT(ram_load+0x10a8) { *(.play_event4) } > CODE
     .play_event8 0x10cc : AT(ram_load+0x10cc) { *(.play_event8) } > CODE
-    .load_levels 0x10f0 : AT(ram_load+0x10f0) { *(.load_levels) } > CODE
+    .load_levels 0x10f0 : AT(ram_load+0x10f0) { *(.load_levels) *(.fx_limits) } > CODE
     .setup_input15 0x112c : AT(ram_load+0x112c) { *(.setup_input15) } > CODE
     .poll 0x1188 : AT(ram_load+0x1188) { *(.poll) } > CODE
     .exception_handler 0x12e0 : AT(ram_load+0x12e0) { *(.exception_handler) } > CODE
-    .output_dma 0x12ec : AT(ram_load+0x12ec) { *(.output_dma) } > CODE
+    .output_dma 0x12ec : AT(ram_load+0x12ec) { *(.output_dma) *(.clock_body) } > CODE
     .dma_irq 0x13ac : AT(ram_load+0x13ac) { *(.dma_irq) } > CODE
     .enable_eq 0x1554 : AT(ram_load+0x1554) { *(.enable_eq) } > CODE
     .eq_enabled 0x155c : AT(ram_load+0x155c) { *(.eq_enabled) } > CODE
@@ -289,7 +289,7 @@ SECTIONS {
     .q_fraction 0x1764 : AT(ram_load+0x1764) { *(.q_fraction) } > CODE
     .design_filter 0x1784 : AT(ram_load+0x1784) { *(.design_filter) *(.filter_math) } > CODE
     .design_band 0x1ecc : AT(ram_load+0x1ecc) { *(.design_band) *(.fraction_body) } > CODE
-    .apply_setting 0x20d8 : AT(ram_load+0x20d8) { *(.apply_setting) *(.preview_state) } > CODE
+    .apply_setting 0x20d8 : AT(ram_load+0x20d8) { *(.apply_setting) *(.preview_state) *(.pm_state) } > CODE
     .button_repeat 0x213c : AT(ram_load+0x213c) { *(.button_repeat) *(.eq_defaults_impl) *(.fx_front) } > CODE
     .read_key_pin 0x2354 : AT(ram_load+0x2354) { *(.read_key_pin) } > CODE
     .scan_tick 0x237c : AT(ram_load+0x237c) { *(.scan_tick) } > CODE
@@ -305,10 +305,10 @@ SECTIONS {
     .key_timer 0x281c : AT(ram_load+0x281c) { *(.key_timer) } > CODE
     .init_audio 0x2858 : AT(ram_load+0x2858) { *(.init_audio) } > CODE
     .start_timer 0x28a8 : AT(ram_load+0x28a8) { *(.start_timer) } > CODE
-    .schedule_gain 0x28e4 : AT(ram_load+0x28e4) { *(.schedule_gain) } > CODE
+    .schedule_gain 0x28e4 : AT(ram_load+0x28e4) { *(.schedule_gain) *(.reconnect_body) } > CODE
     .body8 0x292c : AT(ram_load+0x292c) { *(.body8) *(.recovery_attach) *(.profile_check) } > CODE
     .body11 0x29d0 : AT(ram_load+0x29d0) { *(.body11) } > CODE
-    .body9 0x2a04 : AT(ram_load+0x2a04) { *(.body9) *(.body11_impl) *(.preview_report) } > CODE
+    .body9 0x2a04 : AT(ram_load+0x2a04) { *(.body9) *(.preview_report) } > CODE
     .body10 0x2be8 : AT(ram_load+0x2be8) { *(.body10) } > CODE
     .uac1_entry 0x2bf4 : AT(ram_load+0x2bf4) { *(.uac1_entry) } > CODE
     .uac1_out 0x2c30 : AT(ram_load+0x2c30) { *(.uac1_out) } > CODE
@@ -342,22 +342,22 @@ SECTIONS {
     .dispatch_event 0x45cc : AT(ram_load+0x45cc) { *(.dispatch_event) *(.profile_change) *(.rate_policy) *(.bank_commit) } > CODE
     .read_chunk 0x46f8 : AT(ram_load+0x46f8) { *(.read_chunk) } > CODE
     .event_defaults 0x477c : AT(ram_load+0x477c) { *(.event_defaults) } > CODE
-    .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.flash_begin) *(.flash_end) *(.save_record) } > CODE
-    .restore_controls 0x49a4 : AT(ram_load+0x49a4) { *(.restore_controls) *(.event_defaults_impl) } > CODE
+    .init_events 0x47d0 : AT(ram_load+0x47d0) { *(.init_events) *(.flash_begin) *(.flash_end) *(.pm_queue) } > CODE
+    .restore_controls 0x49a4 : AT(ram_load+0x49a4) { *(.restore_controls) *(.save_record) } > CODE
     .store_controls 0x4a50 : AT(ram_load+0x4a50) { *(.store_controls) *(.poll_end_impl) } > CODE
     .save_board 0x4afc : AT(ram_load+0x4afc) { *(.save_board) *(.recovery_identity) } > CODE
     .load_board 0x4b8c : AT(ram_load+0x4b8c) { *(.load_board) } > CODE
-    .poll_end 0x4c48 : AT(ram_load+0x4c48) { *(.poll_end) } > CODE
+    .poll_end 0x4c48 : AT(ram_load+0x4c48) { *(.poll_end) *(.cfg_table) } > CODE
     .pad_bit9 0x4c94 : AT(ram_load+0x4c94) { *(.pad_bit9) } > CODE
     .select_pad 0x4cac : AT(ram_load+0x4cac) { *(.select_pad) } > CODE
     .pad_irq 0x4cc8 : AT(ram_load+0x4cc8) { *(.pad_irq) } > CODE
     .pad_sleep 0x4d44 : AT(ram_load+0x4d44) { *(.pad_sleep) } > CODE
     .i2c_start 0x4d6c : AT(ram_load+0x4d6c) { *(.i2c_start) *(.bus_command) } > CODE
-    .i2c_read 0x4dc4 : AT(ram_load+0x4dc4) { *(.i2c_read) } > CODE
+    .i2c_read 0x4dc4 : AT(ram_load+0x4dc4) { *(.i2c_read) *(.body11_impl) } > CODE
     .i2c_send 0x4e24 : AT(ram_load+0x4e24) { *(.i2c_send) } > CODE
     .i2c_receive 0x4e68 : AT(ram_load+0x4e68) { *(.i2c_receive) *(.input_check) } > CODE
     .i2c_stop 0x4eb4 : AT(ram_load+0x4eb4) { *(.i2c_stop) *(.feedback_stage) } > CODE
-    .spi_start 0x4f00 : AT(ram_load+0x4f00) { *(.spi_start) } > CODE
+    .spi_start 0x4f00 : AT(ram_load+0x4f00) { *(.spi_start) *(.pm_stop) } > CODE
     .read_adc 0x4f58 : AT(ram_load+0x4f58) { *(.read_adc) } > CODE
     .idle_input 0x4fd0 : AT(ram_load+0x4fd0) { *(.idle_input) } > CODE
     .input_timer 0x4fd4 : AT(ram_load+0x4fd4) { *(.input_timer) } > CODE
@@ -365,7 +365,7 @@ SECTIONS {
     .pause_input 0x50a4 : AT(ram_load+0x50a4) { *(.pause_input) } > CODE
     .poll_input 0x5150 : AT(ram_load+0x5150) { *(.poll_input) } > CODE
     .sample_key 0x51c8 : AT(ram_load+0x51c8) { *(.sample_key) } > CODE
-    .body3 0x525c : AT(ram_load+0x525c) { *(.body3) *(.pad_bit9_impl) *(.sense_irq) } > CODE
+    .body3 0x525c : AT(ram_load+0x525c) { *(.body3) *(.sense_irq) *(.pm_hold) } > CODE
     .delay_ms 0x533c : AT(ram_load+0x533c) { *(.delay_ms) } > CODE
     .delay_ticks 0x5374 : AT(ram_load+0x5374) { *(.delay_ticks) } > CODE
     .sense_filter 0x53ac : AT(ram_load+0x53ac) { *(.sense_filter) } > CODE
@@ -401,10 +401,10 @@ SECTIONS {
     .ring_update 0x611c : AT(ram_load+0x611c) { *(.ring_update) *(.helpers) *(.deferred) *(.rodata*) *(.srodata*) } > CODE
     .begin_play 0x645c : AT(ram_load+0x645c) { *(.begin_play) } > CODE
     .submit_packet 0x6544 : AT(ram_load+0x6544) { *(.submit_packet) } > CODE
-    .capture_packet 0x6690 : AT(ram_load+0x6690) { *(.capture_packet) *(.refresh_body) *(.arm_playback) } > CODE
-    .receive7 0x67c8 : AT(ram_load+0x67c8) { *(.receive7) *(.play_helpers) *(.vol_switch) } > CODE
+    .capture_packet 0x6690 : AT(ram_load+0x6690) { *(.capture_packet) *(.refresh_body) *(.arm_playback) *(.event_defaults_impl) } > CODE
+    .receive7 0x67c8 : AT(ram_load+0x67c8) { *(.receive7) *(.play_helpers) } > CODE
     .receive5 0x6c68 : AT(ram_load+0x6c68) { *(.receive5) *(.vendor_request) } > CODE
-    .standard_setup 0x6dd0 : AT(ram_load+0x6dd0) { *(.standard_setup) *(.service_body) *(.get_descriptor) *(.cfg_table) *(.enum_reply) *(.play_alt) *(.capture_alt) } > CODE
+    .standard_setup 0x6dd0 : AT(ram_load+0x6dd0) { *(.standard_setup) *(.service_body) *(.get_descriptor) *(.enum_reply) *(.play_alt) *(.capture_alt) } > CODE
     .dispatch_setup 0x746c : AT(ram_load+0x746c) { *(.dispatch_setup) *(.profile_caps) } > CODE
     .ep0_next 0x7534 : AT(ram_load+0x7534) { *(.ep0_next) } > CODE
     .ep0_idle 0x759c : AT(ram_load+0x759c) { *(.ep0_idle) *(.pad_config) } > CODE
@@ -449,7 +449,7 @@ SECTIONS {
     .send_block 0x7bf4 : AT(ram_load+0x7bf4) { *(.send_block) } > CODE
     .send_report 0x7c0c : AT(ram_load+0x7c0c) { *(.send_report) } > CODE
     .send_feedback 0x7c24 : AT(ram_load+0x7c24) { *(.send_feedback) } > CODE
-    .refresh_feedback 0x7c70 : AT(ram_load+0x7c70) { *(.refresh_feedback) } > CODE
+    .refresh_feedback 0x7c70 : AT(ram_load+0x7c70) { *(.refresh_feedback) *(.pm_detach) } > CODE
     .capture_dma 0x7cc8 : AT(ram_load+0x7cc8) { *(.capture_dma) } > CODE
     .endpoint_dma 0x7dac : AT(ram_load+0x7dac) { *(.endpoint_dma) *(.in_helper) *(.key_match) } > CODE
     .finish_in 0x7f74 : AT(ram_load+0x7f74) { *(.finish_in) } > CODE
@@ -465,7 +465,7 @@ SECTIONS {
     .get_audio 0x8bc8 : AT(ram_load+0x8bc8) { *(.get_audio) *(.mode_identity) *(.adjust_levels) *(.restart_audio) } > CODE
     .read_band 0x8e20 : AT(ram_load+0x8e20) { *(.read_band) } > CODE
     .prepare_sleep 0x8f3c : AT(ram_load+0x8f3c) { *(.prepare_sleep) } > CODE
-    .enter_sleep 0x8fb4 : AT(ram_load+0x8fb4) { *(.enter_sleep) } > CODE
+    .enter_sleep 0x8fb4 : AT(ram_load+0x8fb4) { *(.enter_sleep) *(.pm_idle) } > CODE
     .leave_sleep 0x900c : AT(ram_load+0x900c) { *(.leave_sleep) } > CODE
     .clear_divider 0x9068 : AT(ram_load+0x9068) { *(.clear_divider) } > CODE
     .apply_levels 0x9078 : AT(ram_load+0x9078) { *(.apply_levels) } > CODE
@@ -476,7 +476,9 @@ SECTIONS {
     .align 0x48018c16 : { FILL(0); . += 10; } > FLASH
     .data 0x100000 : AT(data_load) { data_start = .; *(.initdata) } > SRAM
     .bss 0x1064b0 (NOLOAD) : { bss_start = .; . += 0x1bae0; bss_end = .; } > SRAM
-    .vip_ram 0x128000 (NOLOAD) : AT(0x128000) { *(.vip_ram) } > SRAM
+    .pcm_queue 0x123000 (NOLOAD) : AT(0x123000) { *(.pcm_queue) } > SRAM
+    ASSERT(. <= 0x12f800,"PCM queue overlaps DSP state")
+    .vip_ram 0x12f800 (NOLOAD) : AT(0x12f800) { *(.vip_ram) } > SRAM
     ASSERT(. <= 0x132000,"DSP state overlaps stack margin")
     .tail 0x4801f0d0 : { *(.tail) } > FLASH
     .unexpected : { *(.text*) *(.data*) *(.bss*) *(.sdata*) *(.sbss*) *(COMMON) } > SRAM

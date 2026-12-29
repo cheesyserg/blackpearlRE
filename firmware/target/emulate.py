@@ -154,6 +154,14 @@ def compare(image):
             m.reg_write(UC_RISCV_REG_RA,0x9500)
             run(m,0x611c,0x9500)
         expected = [0x40004,0x800080] if waiting and 2400 < pos < 3600 else []
+        # v19 also starts at exactly half full or after a late wake.
+        if waiting and pos>=2400 and not expected:
+            assert starts == [[],[0x40004,0x800080]], starts
+            # Resynchronize side effects before the next differential frame.
+            for p in watched:
+                put(machines[1],p,get(machines[0],p))
+            count += 1
+            return
         assert starts == [expected,expected], starts
         for p in watched:
             x,y = [get(m,p) for m in machines]

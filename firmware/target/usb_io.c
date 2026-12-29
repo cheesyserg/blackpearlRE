@@ -70,7 +70,14 @@ AT(send_report) void send_report(u32 data,u32 value)
 }
 
 extern void endpoint_record(u32,u32,u32,u32,u32), usb_attach(u32);
-AT(usb_disconnect) void usb_disconnect(void) { usb_power(BYTE(USB+1)&0xbf); }
+AT(pm_detach) static void detach_audio(void)
+{
+    u32 play=GP(0x15468);
+    pcm_pending=0;
+    if (REG(play)==PCM_HELD || REG(play)==1) REG(play)=2;
+    usb_power(BYTE(USB+1)&0xbf);
+}
+AT(usb_disconnect) void usb_disconnect(void) { detach_audio(); }
 AT(usb_connect) void usb_connect(void) { usb_power(BYTE(USB+1)|64); }
 
 AT(attach_body) static void attach_body(u32 high)

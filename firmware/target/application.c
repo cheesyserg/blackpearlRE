@@ -1,12 +1,10 @@
-#include "stream.h"
-#define GP(off) (0x106c18u+(off))
+#include "device.h"
 #define PLAY GP(0x15468)
 #define CAPTURE GP(0x15430)
 #define FORMAT GP(0x15f64)
 #define BUS GP(0x15420)
 #define CONTROL GP(0x153f0)
 #define SETTINGS GP(-0x578)
-#define HALF(p) (*(volatile uint16_t *)(p))
 
 /* Names describe the observed calling sites. No time unit is assumed for delay_ticks. */
 extern unsigned process_audio_report(unsigned,unsigned);
@@ -63,6 +61,7 @@ void poll_board(void)
         play_event4(PLAY);
         play_event8(PLAY);
         service_play(PLAY,CONTROL,FORMAT,SETTINGS);
+        pcm_status(REG(PLAY)==1);
         service_feedback(PLAY,GP(-0x710),SETTINGS);
         service_bus(BUS,PLAY,CAPTURE,GP(0x153c4));
         service_capture(CAPTURE,FORMAT);

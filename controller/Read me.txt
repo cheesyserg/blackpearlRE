@@ -6,6 +6,12 @@ or extra driver installation. Online updates require internet access.
 The experimental Firmware tab supports a local BIN or the latest stable
 GitHub Release. Browser flashing has only been tested in simulation.
 
+On the v19 preview, Device > PCM power management offers Normal,
+Extended standby (five seconds) and Always active. Click Apply changes
+to save. Wait a few seconds before unplugging the DAC. Always active
+uses more idle power. USB suspend and format changes can still interrupt
+playback.
+
 Keep the vendor updater and a known-good BIN available. Pause audio and
 remove headphones. Close other DAC tools. Choose a trusted BIN, then
 Enter update mode. When the DAC reappears, select Connect USB20. Check
@@ -36,7 +42,7 @@ The controls target the reconstructed 0.5 firmware, VID 3302 and PID 43E8.
 The app checks the firmware version before enabling edits. The version
 string alone cannot distinguish builds. The v19 build has SHA-256
 
-49e69a04ab94d12460139ef901a346c24765cc33f789801a58c9118a28050a4c
+55818553eb5dc558b045f71abdf7dedd7fd41e5947ab3e604a76656f888e3ba5
 
 DRE is experimental. Saved On settings load as Stock in v17. Start with
 headphones unplugged and volume low. Select DRE Off, apply, play PCM,

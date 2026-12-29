@@ -92,10 +92,32 @@ and recall again. The library remains unchanged.
 
 ## Memory
 
-The NOLOAD section at 0x128000 uses 10000 bytes in v18, including 256 for the saved
+v19 places a 12,800-word startup queue at 0x123000 and moves the
+10,000-byte DSP NOLOAD section to 0x12f800. Both end below the stack
+margin at 0x132000. The DSP section includes 256 bytes for the saved
 and staged records and 12 for the button diagnostics. The 256 KiB
 image and CPU extent are unchanged. The existing mixed-permission linker
 warning remains for relocated SRAM. Test real-time deadlines on hardware.
+
+## PCM startup in v19
+
+The controller checks for PM9 version 1 at report offset 36. Command 35,
+index 2 reads or sets the idle policy on Apply. Byte 37 in the 40-byte
+board record holds 0xa0 through 0xa2. Unknown values select Normal.
+
+PCM SET_INTERFACE requests start codec preparation before acknowledging
+the status stage. The polling loop and millisecond waits check a 39 ms
+fallback deadline. Both chips share their clock and routing settling
+intervals. High-speed PCM no longer skips the first 1,000 packets.
+
+Both output channels start at word zero once the 4,800-word ring is at
+least half full. If startup runs longer, subsequent PCM words enter the
+startup queue. Each incoming word then replaces the oldest queued word,
+so the delay remains constant for the stream. Repriming clears the queue.
+At 384 kHz stereo, the ring half plus queue covers about 19.8 ms after
+the first packet. On overflow, later packets are lost before the opening
+is overwritten. Verify USB timing, idle current, and analog transients
+on hardware, especially on rapid rate changes.
 
 ## Persistent DSP settings in v7
 

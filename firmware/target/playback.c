@@ -23,11 +23,11 @@ extern void arm_playback(u32,u32);
 AT(begin_play) void begin_play(u32 play,u32 fmt)
 {
     u32 waited=REG(play+48),width=REG(fmt+4)>>3;
-    if (HIGH_SPEED && waited<1000) { REG(play+48)=waited+1; return; }
+    if (REG(play+44)==2 && HIGH_SPEED && waited<8) { REG(play+48)=waited+1; return; }
     if (!width) return;
     u32 p=RING+4*(REG(play+24)/width);
     u32 a=REG(p),b=REG(p+4);
-    if (!(a|b)) { REG(play+48)=waited+1; return; }
+    if (!(a|b) && REG(play+44)==2) { REG(play+48)=waited+1; return; }
     if (REG(play+44)==2) {
         if (!BYTE(play+40)) BYTE(play+40)=1;
         return;
@@ -54,7 +54,7 @@ AT(play_helpers) static void check_silence(u32 p,u32 samples)
         if (QUIET_TICKS!=threshold) QUIET_TICKS++;
         else if (short_wait && !SILENT) SILENT=1;
         else if (!short_wait && SILENT==1) SILENT=2;
-        if (short_wait || SILENT) return;
+        return;
     }
     if (!START || START==254) begin_play(PLAY,FORMAT);
 }
@@ -115,6 +115,45 @@ AT(play_init) static void init_rx(u32 ep)
     rx_command(HALF(USB+22)|0x90);
 }
 
+/* While the converters start, freeze the producer at half a ring and
+   queue the following processed words. Once running, replace each oldest
+   word with the incoming word. This keeps USB and DMA in step even when
+   packet sizes alternate. The next priming cycle drops the old tail. */
+enum { EXTRA_WORDS=12800 };
+static u32 extra[EXTRA_WORDS] __attribute__((section(".pcm_queue")));
+static u32 queued __attribute__((section(".pm_state")));
+static u32 oldest __attribute__((section(".pm_state")));
+
+AT(pm_push) static void queue_pcm(u32 p,u32 count)
+{
+    if (queued+count>EXTRA_WORDS) return; /* Preserve the opening on overrun. */
+    for (unsigned i=0;i<count;i++) extra[queued+i]=REG(p+4*i);
+    queued+=count;
+}
+AT(pm_swap) static void exchange_pcm(u32 p,u32 count)
+{
+    u32 index=oldest;
+    for (unsigned i=0;i<count;i++) {
+        u32 incoming=REG(p+4*i);
+        REG(p+4*i)=extra[index];
+        extra[index]=incoming;
+        if (++index==queued) index=0;
+    }
+    oldest=index;
+}
+AT(pm_queue) static u32 stage_pcm(u32 p,u32 count)
+{
+    if (BYTE(PLAY+52)) {
+        if (p==RING) queued=oldest=0;
+        if (p>=RING+2400*4 && REG(PLAY)!=1) {
+            queue_pcm(p,count);
+            return 1;
+        }
+    }
+    if (queued) exchange_pcm(p,count);
+    return 0;
+}
+
 AT(receive7) void receive7(u32 ep,u32 init)
 {
     if (init==1) { init_rx(ep); return; }
@@ -135,10 +174,14 @@ AT(receive7) void receive7(u32 ep,u32 init)
         u32 width=WIDTH;
         if (REG(FORMAT)>=1411200) arm_playback(ep,n);
         else if (width) {
+            if (!START && !MODE && BYTE(PLAY+52)) CURSOR=0;
             u32 p=RING+4*(CURSOR/width), samples=n/width;
             receive_samples(ep,RING,n,PLAY,width);
             check_silence(p,samples);
-            if (MODE==0) effects_pcm(p,samples);
+            if (MODE==0) {
+                effects_pcm(p,samples);
+                if (stage_pcm(p,samples)) n=0;
+            }
             if (MODE==2) convert_payload(p,width*8,samples);
             rx_command(HALF(USB+22)&0xff00);
             advance_playback(n);
